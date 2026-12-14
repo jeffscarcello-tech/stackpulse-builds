@@ -24,9 +24,11 @@ async function api(path, body, key) {
 function renderWho() {
   const p = activeP(), me = p && meCache(p.id);
   $('who').innerHTML = p ? avatarHtml(p.avatar, 36) + '<span class="nm">' + esc(p.name) + '</span>' + (me ? '<span class="lv">Lv ' + me.level + '</span>' : '') : '<span class="av" style="width:36px;height:36px;align-items:center;font-size:20px">👤</span><span class="nm">Guest</span>';
-  const n = $('nudge');
-  if (!p) { n.hidden = false; n.textContent = '🏆 Make a player to get on the leaderboard and earn trophies'; n.onclick = () => editPlayer(null); }
-  else if (!p.backedUp && mine().length >= 3) { n.hidden = false; n.textContent = '🔑 Save ' + p.name + '’s key so you never lose them'; n.onclick = () => movePlayer(p); }
+  /* one small tip at a time; ✕ hides it (the guest tip for good, the key tip for 3 days) */
+  const n = $('nudge'), off = LS.get('stk_nudge_off', {}), now = Date.now();
+  const show = (k, text, go, days) => { n.hidden = false; $('nudgeGo').textContent = text; $('nudgeGo').onclick = go; $('nudgeX').onclick = () => { off[k] = days ? now + days * 86400000 : 1e15; LS.set('stk_nudge_off', off); n.hidden = true; }; };
+  if (!p && !(off.guest > now)) show('guest', '🏆 Make a player to get on the leaderboard and earn trophies', () => editPlayer(null));
+  else if (p && !p.backedUp && mine().length >= 3 && !(off['key_' + p.id] > now)) show('key_' + p.id, '🔑 Save ' + p.name + '’s key so you never lose them', () => movePlayer(p), 3);
   else n.hidden = true;
 }
 $('who').onclick = () => { if (T.state !== 'running') playersSheet(); };

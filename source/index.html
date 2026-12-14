@@ -39,7 +39,9 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .chip.on small{color:#ffe3ee}
 /* timer */
 #scr-timer{padding-bottom:0}
-.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px;text-align:center}
+#scr-timer>*{flex-shrink:0}
+#scr-timer>.stage{flex-shrink:1}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:150px;text-align:center}
 #status{font-size:18px;font-weight:700;color:var(--muted);min-height:26px}
 #time{font-size:clamp(64px,22vw,150px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.05;transition:color .1s}
 #time.hold{color:var(--red)}
@@ -59,7 +61,7 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .btn.small{min-height:44px;font-size:15px;padding:0 14px}
 .acts .btn[hidden]{display:none}
 .pads{display:flex;gap:12px;padding:8px 0 calc(10px + var(--safeB))}
-.pad{flex:1;height:min(30vh,230px);min-height:130px;border-radius:26px;background:var(--card);border:3px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;color:var(--muted);touch-action:none;transition:background .08s,border-color .08s,transform .08s}
+.pad{flex:1;height:min(30vh,230px);height:min(28dvh,230px);min-height:120px;border-radius:26px;background:var(--card);border:3px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;color:var(--muted);touch-action:none;transition:background .08s,border-color .08s,transform .08s}
 .pad svg{width:64px;height:64px;opacity:.85}
 .pad.down{background:#3a1030;border-color:var(--red);color:#fff;transform:scale(.98)}
 .pad.down.ready{background:#0d3a22;border-color:var(--green)}
@@ -107,8 +109,11 @@ body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
 .who .lv{font-size:11px;font-weight:900;background:var(--blue);border-radius:8px;padding:1px 6px}
 .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(160deg,#3a2e86,#1d1650);overflow:hidden;flex:0 0 auto;display:flex;align-items:flex-end;justify-content:center}
 .av.big{width:110px;height:110px}
-.nudge{display:block;width:100%;min-height:44px;margin:2px 0 4px;border-radius:14px;background:#2a1d0b;border:2px solid #6b4b12;color:var(--yellow);font-weight:800;font-size:14px;padding:6px 10px}
+.nudge{display:flex;align-items:center;gap:6px;flex-shrink:0;margin:2px 0 4px;border-radius:14px;background:#2a1d0b;border:2px solid #6b4b12;color:var(--yellow);font-weight:800;font-size:14px}
 .nudge[hidden]{display:none}
+.nudge .ng{flex:1;min-height:44px;text-align:left;padding:6px 4px 6px 12px;color:inherit;font-weight:800}
+.nudge .nx{min-width:44px;min-height:44px;color:inherit;font-size:18px}
+body.running .nudge{visibility:hidden}
 /* board */
 .seg.wide{margin:2px 0 10px}
 .seg.wide button{flex:1}
@@ -201,7 +206,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
 
   <section class="screen on" id="scr-timer">
     <div class="fmts" id="fmts"></div>
-    <button class="nudge" id="nudge" hidden></button>
+    <div class="nudge" id="nudge" hidden><button class="ng" id="nudgeGo"></button><button class="nx" id="nudgeX" aria-label="Hide this">✕</button></div>
     <div class="stage">
       <div id="status">Put both hands on the pads</div>
       <div id="time">0.000</div>

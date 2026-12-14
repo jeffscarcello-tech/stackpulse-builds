@@ -20,6 +20,13 @@ async def run(b, w, h):
     for pid in ['padL', 'padR']:
         bb = await (await pg.query_selector('#' + pid)).bounding_box(); ok(bb['height'] >= 100 and bb['width'] >= 100, f'{w}px: {pid} is big ({round(bb["width"])}x{round(bb["height"])})')
     await pg.screenshot(path=f'{OUT}/timer_idle_{w}.png')
+    # nothing on the timer screen overlaps (the guest tip once covered the format buttons in iPhone Safari)
+    if w < 600:
+        lay = await pg.evaluate("(() => { const ids = ['fmts','nudge','status','time','acts','pads']; const r = ids.map(i => document.getElementById(i)).filter(e => e && e.offsetParent).map(e => [e.id, e.getBoundingClientRect()]); const bad = []; for (let i = 0; i + 1 < r.length; i++) if (r[i][1].bottom > r[i + 1][1].top + 1) bad.push(r[i][0] + '/' + r[i + 1][0]); const c = document.querySelector('#fmts .chip').getBoundingClientRect(); return { bad, chipH: c.height }; })()")
+        ok(not lay['bad'] and lay['chipH'] >= 40, f'{w}x{h}: timer screen items do not overlap {lay}')
+        ok(await pg.evaluate("document.getElementById('padL').getBoundingClientRect().bottom <= document.getElementById('tabs').getBoundingClientRect().top + 1"), f'{w}x{h}: pads sit fully above the tab bar')
+        await pg.click('#nudgeX'); ok(await pg.is_hidden('#nudge'), f'{w}px: x hides the guest tip')
+        await pg.reload(); await pg.wait_for_timeout(500); ok(await pg.is_hidden('#nudge'), f'{w}px: guest tip stays hidden after reload')
     # one hand only: nothing happens
     await down('padL', 1); await pg.wait_for_timeout(800); ok(await st() == 'idle', f'{w}px: one hand stays idle')
     # both hands: hold (red) then ready (green)
@@ -94,6 +101,7 @@ async def main():
         b = await p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
         await run(b, 390, 844); await run(b, 1280, 800)
         await run(b, 844, 390)
+        await run(b, 390, 664)   # iPhone Safari with its toolbars showing
         await b.close()
     print('FAILED:' if fails else 'ALL PASSED', fails)
     sys.exit(1 if fails else 0)

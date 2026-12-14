@@ -19,7 +19,7 @@ async def run(b, w, h, tag):
     await pg.goto(U); await pg.wait_for_timeout(700)
     ok(await pg.is_visible('#nudge'), f'{w}px: guest sees the make-a-player nudge')
     await runOnce(pg)   # a guest time, taken over by the first player
-    await pg.click('#nudge'); await pg.wait_for_timeout(300)
+    await pg.click('#nudgeGo'); await pg.wait_for_timeout(300)
     ok(await pg.is_visible('#edName'), f'{w}px: editor opens')
     await pg.screenshot(path=f'{OUT}/editor_{w}.png')
     # locked item says how to unlock
@@ -49,6 +49,7 @@ async def run(b, w, h, tag):
     # backup nudge, then move by link into a fresh phone
     await pg.evaluate("window.__STK.go('timer')")
     ok('Save' in (await pg.text_content('#nudge') or ''), f'{w}px: key backup nudge shows')
+    await pg.click('#nudgeX'); ok(await pg.is_hidden('#nudge'), f'{w}px: x hides the key tip')
     key = await pg.evaluate("window.__STK.getPlayers()[0].key")
     ctx2 = await b.new_context(viewport={'width': w, 'height': h}); pg2 = await ctx2.new_page(); pg2.on('pageerror', lambda e: errs.append(str(e)))
     await pg2.goto(U + '#p=' + key); await pg2.wait_for_timeout(1500)
