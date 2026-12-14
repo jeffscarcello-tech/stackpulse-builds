@@ -147,7 +147,8 @@ body.running .nudge{visibility:hidden}
 .prow .pn{flex:1;text-align:left;display:flex;align-items:center;gap:10px;min-height:56px;font-weight:800}
 .prow .pn small{display:block;color:var(--muted);font-weight:600;font-size:12px}
 .prow.on .pn{color:var(--cyan)}
-.ed-prev{display:flex;justify-content:center;margin:4px 0 8px}
+/* the avatar stays in view at the top while the options scroll under it */
+.ed-prev{display:flex;justify-content:center;position:sticky;top:-18px;z-index:3;margin:-18px -16px 8px;padding:12px 0 10px;background:var(--card);border-bottom:2px solid var(--line);box-shadow:0 8px 14px -10px #000c}
 .ed-row{margin:10px 0}
 .ed-row>b{display:block;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
 .opts{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}

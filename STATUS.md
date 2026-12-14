@@ -5,7 +5,7 @@ Cup stacking timer for phones, built Dec 14 2026.
 ## Installed
 | Site | Address | App build | Loader |
 |---|---|---|---|
-| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261214c (v0.3) | l2 (deployed Dec 14) |
+| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261214d (v0.4) | l2 (deployed Dec 14) |
 | Live | not set up | — | — |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
@@ -13,6 +13,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.1 (stk-20261214a): timer, formats, times, settings, updates, report a problem, backup.
 - v0.2 (stk-20261214b, loader l2): players with Ding Squad avatars (server-kept, key on the phone, move by link/code/file), weekly + all-time leaderboards per format, 33 trophies, XP and levels, avatar items unlocked by trophies.
 - v0.3 (stk-20261214c): fix from Jeff's phone: the guest tip squashed and covered the format buttons in iPhone Safari; timer screen items no longer shrink, pads fit above the tab bar, and the tip has an ✕ (guest tip hidden for good, key tip for 3 days).
+- v0.4 (stk-20261214d): Jeff's ask: the avatar preview stays pinned at the top of the avatar editor while the options scroll.
 - Tested: server tests and browser tests (timer.py, players.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
@@ -27,7 +28,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - Worker `stackpulsetest` (DB). Worker `stackpulse-updater` (TEST_DB, HOOK_SECRET, cron */5).
 
 ## Next version numbers
-App: stk-20261214d (v0.4) or the next day's date letter a. Loader: l3.
+App: stk-20261214e (v0.5) or the next day's date letter a. Loader: l3.
 
 ## Ideas parked
 - Head-to-head on one phone (two players, split screen), relay/doubles formats, practice drills.

@@ -22,6 +22,14 @@ async def run(b, w, h, tag):
     await pg.click('#nudgeGo'); await pg.wait_for_timeout(300)
     ok(await pg.is_visible('#edName'), f'{w}px: editor opens')
     await pg.screenshot(path=f'{OUT}/editor_{w}.png')
+    # the avatar stays pinned at the top while the options scroll
+    await pg.evaluate("document.getElementById('sheetBox').scrollTop = 600"); await pg.wait_for_timeout(200)
+    pin = await pg.evaluate("(() => { const b = document.getElementById('sheetBox').getBoundingClientRect(), p = document.querySelector('#edPrev svg').getBoundingClientRect(); return { top: p.top - b.top, h: p.height, scrolled: document.getElementById('sheetBox').scrollTop }; })()")
+    ok(pin['scrolled'] > 300 and 0 <= pin['top'] <= 30 and pin['h'] > 80, f'{w}px: avatar stays at the top while scrolling {pin}')
+    await pg.click('.opt[data-k=topColor] >> nth=3'); await pg.wait_for_timeout(100)
+    ok(await pg.evaluate("window.getComputedStyle(document.querySelector('#edPrev')).position") == 'sticky', f'{w}px: preview is pinned')
+    await pg.screenshot(path=f'{OUT}/editor_scrolled_{w}.png')
+    await pg.evaluate("document.getElementById('sheetBox').scrollTop = 0")
     # locked item says how to unlock
     await pg.click('.opt.lk >> nth=0'); await pg.wait_for_timeout(150)
     ok('Unlock' in (await pg.text_content('#toast') or ''), f'{w}px: locked item explains how to unlock')
