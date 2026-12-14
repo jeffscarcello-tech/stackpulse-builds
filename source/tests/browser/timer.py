@@ -1,0 +1,100 @@
+# Timer flow at phone (390) and desktop (1280) sizes against the local site (tests/devserver.mjs on :8787).
+import asyncio, sys, os
+from playwright.async_api import async_playwright
+U = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
+OUT = os.path.join(os.path.dirname(__file__), 'out'); os.makedirs(OUT, exist_ok=True)
+IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'
+fails = []
+def ok(c, m):
+    print(('PASS ' if c else 'FAIL ') + m)
+    if not c: fails.append(m)
+PD = """([id, pid, type]) => { const el = document.getElementById(id); el.dispatchEvent(new PointerEvent(type, { pointerId: pid, pointerType: 'touch', bubbles: true, cancelable: true, isPrimary: pid === 1 })); }"""
+async def run(b, w, h):
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=w < 600, has_touch=w < 600, user_agent=IPHONE if w < 600 else None)
+    pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
+    await pg.goto(U); await pg.wait_for_timeout(800)
+    st = lambda: pg.evaluate("window.__STK.T.state")
+    down = lambda id, pid: pg.evaluate(PD, [id, pid, 'pointerdown'])
+    up = lambda pid: pg.evaluate(PD, ['time', pid, 'pointerup'])
+    # pads are big and tap-sized
+    for pid in ['padL', 'padR']:
+        bb = await (await pg.query_selector('#' + pid)).bounding_box(); ok(bb['height'] >= 100 and bb['width'] >= 100, f'{w}px: {pid} is big ({round(bb["width"])}x{round(bb["height"])})')
+    await pg.screenshot(path=f'{OUT}/timer_idle_{w}.png')
+    # one hand only: nothing happens
+    await down('padL', 1); await pg.wait_for_timeout(800); ok(await st() == 'idle', f'{w}px: one hand stays idle')
+    # both hands: hold (red) then ready (green)
+    await down('padR', 2); await pg.wait_for_timeout(100); ok(await st() == 'hold', f'{w}px: both hands -> hold')
+    await pg.wait_for_timeout(600); ok(await st() == 'ready', f'{w}px: held 0.55 s -> ready')
+    ok('ready' in await pg.evaluate("document.getElementById('time').className"), f'{w}px: time turns green')
+    await pg.screenshot(path=f'{OUT}/timer_ready_{w}.png')
+    # lift one hand: starts
+    await up(1); await pg.wait_for_timeout(50); ok(await st() == 'running', f'{w}px: lifting a hand starts the timer')
+    await up(2)
+    ok(await pg.evaluate("getComputedStyle(document.getElementById('cover')).display") == 'block', f'{w}px: whole screen is a stop button while running')
+    await pg.wait_for_timeout(1300)
+    await pg.screenshot(path=f'{OUT}/timer_running_{w}.png')
+    await down('cover', 3); await up(3); await pg.wait_for_timeout(100)
+    ok(await st() == 'done', f'{w}px: tap stops the timer')
+    ms = await pg.evaluate("window.__STK.T.ms"); ok(1250 <= ms <= 1700, f'{w}px: time is right ({ms} ms)')
+    ok(await pg.evaluate("window.__STK.getTimes().length") == 1, f'{w}px: time saved')
+    ok(await pg.is_visible('#resetBtn'), f'{w}px: Reset shows')
+    ok(await pg.evaluate("document.getElementById('pb').classList.contains('on')"), f'{w}px: first-time badge shows')
+    await pg.screenshot(path=f'{OUT}/timer_done_{w}.png')
+    # hands back down while done (auto reset off): stays done
+    await down('padL', 4); await down('padR', 5); await pg.wait_for_timeout(700); ok(await st() == 'done', f'{w}px: needs Reset before next run'); await up(4); await up(5)
+    # +2 and DNF
+    await pg.click('#penBtn'); ok((await pg.text_content('#time')).endswith('+'), f'{w}px: +2 shows')
+    ok(await pg.evaluate("window.__STK.getTimes()[0].pen") == 2000, f'{w}px: +2 saved')
+    await pg.click('#dnfBtn'); ok(await pg.text_content('#time') == 'DNF', f'{w}px: DNF shows')
+    await pg.click('#dnfBtn')
+    await pg.click('#resetBtn'); ok(await st() == 'idle' and await pg.text_content('#time') == '0.000', f'{w}px: Reset clears to 0.000')
+    # false start: lift before green
+    await down('padL', 6); await down('padR', 7); await pg.wait_for_timeout(200); await up(6); await pg.wait_for_timeout(100); await up(7)
+    ok(await st() == 'idle', f'{w}px: lifting before green does not start')
+    # too-fast run is flagged; quick taps in the first 0.15 s are ignored
+    await down('padL', 8); await down('padR', 9); await pg.wait_for_timeout(650); await up(8); await up(9)
+    await down('cover', 10); await up(10); ok(await st() == 'running', f'{w}px: tap in first 0.15 s ignored')
+    await pg.wait_for_timeout(500); await down('cover', 11); await up(11); await pg.wait_for_timeout(100)
+    ok(await pg.evaluate("document.getElementById('warn').classList.contains('on')"), f'{w}px: under-a-second 3-3-3 is flagged')
+    await pg.click('#delBtn'); ok(await pg.evaluate("window.__STK.getTimes().length") == 1, f'{w}px: delete removes the run')
+    # keyboard Space (desktop)
+    await pg.keyboard.down('Space'); await pg.wait_for_timeout(650); ok(await st() == 'ready', f'{w}px: Space held -> ready')
+    await pg.keyboard.up('Space'); await pg.wait_for_timeout(1200); await pg.keyboard.press('a'); ok(await st() == 'done', f'{w}px: key stops')
+    await pg.click('#resetBtn')
+    # stop with both pads + auto reset (must lift before the next run arms)
+    await pg.evaluate("window.__STK.go('settings')"); await pg.click('#setStop button[data-v=pads]'); await pg.click('#setAuto button[data-v=\"1\"]')
+    await pg.screenshot(path=f'{OUT}/settings_{w}.png', full_page=True)
+    await pg.evaluate("window.__STK.go('timer')")
+    await down('padL', 12); await down('padR', 13); await pg.wait_for_timeout(650); await up(12); await up(13); await pg.wait_for_timeout(1200)
+    ok(await pg.evaluate("getComputedStyle(document.getElementById('cover')).display") == 'none', f'{w}px: pads mode has no tap cover')
+    await down('padL', 14); await down('padR', 15); await pg.wait_for_timeout(50); ok(await st() == 'done', f'{w}px: both pads stop')
+    await pg.wait_for_timeout(800); ok(await st() == 'done', f'{w}px: hands still down after stop do not re-arm')
+    await up(14); await up(15); await down('padL', 16); await down('padR', 17); await pg.wait_for_timeout(700); ok(await st() == 'ready', f'{w}px: auto reset after lifting')
+    await up(16); await up(17); await pg.wait_for_timeout(300); await down('padL', 18); await down('padR', 19); await up(18); await up(19)
+    # format switch + times screen
+    await pg.click('#fmts .chip[data-f=cyc]'); ok(await pg.evaluate("window.__STK.S.fmt") == 'cyc', f'{w}px: format switches')
+    await pg.evaluate("window.__STK.go('times')"); await pg.click('#tfmts .chip[data-f=\"333\"]'); await pg.wait_for_timeout(200)
+    rows = await pg.evaluate("document.querySelectorAll('#tlist .row').length"); ok(rows >= 3, f'{w}px: times list shows runs ({rows})')
+    await pg.screenshot(path=f'{OUT}/times_{w}.png', full_page=True)
+    # reload keeps times and settings
+    n = await pg.evaluate("window.__STK.getTimes().length"); await pg.reload(); await pg.wait_for_timeout(600)
+    ok(await pg.evaluate("window.__STK.getTimes().length") == n and await pg.evaluate("window.__STK.S.stop") == 'pads', f'{w}px: reload keeps times and settings')
+    # report a problem
+    url = await pg.evaluate("window.__STK.reportUrl('a\\nb', 'c')")
+    ok(url.startswith('mailto:support@shotpulse.app?subject=StackPulse%20problem%20(stk-') and '%0D%0A' in url and '%0A%0D' not in url.replace('%0D%0A', ''), f'{w}px: report email address, subject, CRLF')
+    # tap targets on settings
+    await pg.evaluate("window.__STK.go('settings')")
+    small = await pg.evaluate("[...document.querySelectorAll('#scr-settings button, .tabs button')].filter(b=>b.offsetParent && b.getBoundingClientRect().height<40).length")
+    ok(small == 0, f'{w}px: every settings button at least 40 px tall')
+    over = await pg.evaluate("document.documentElement.scrollWidth > innerWidth"); ok(not over, f'{w}px: nothing runs off the side')
+    ok(not errs, f'{w}px: no page errors {errs}')
+    await ctx.close()
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+        await run(b, 390, 844); await run(b, 1280, 800)
+        await run(b, 844, 390)
+        await b.close()
+    print('FAILED:' if fails else 'ALL PASSED', fails)
+    sys.exit(1 if fails else 0)
+asyncio.run(main())

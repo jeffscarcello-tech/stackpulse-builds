@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="StackPulse">
+<meta name="theme-color" content="#0b0820">
+<link rel="manifest" href="/manifest.webmanifest?v=__BUILD__">
+<link rel="icon" href="/icon.svg?v=__BUILD__" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__BUILD__">
+<title>StackPulse</title>
+<style>
+:root{--bg:#0b0820;--card:#17123a;--card2:#211a50;--line:#2e2668;--text:#fff;--muted:#a9a3d6;--pink:#ff3d84;--blue:#2f7bff;--cyan:#39e6ff;--yellow:#ffd23f;--green:#2ee87a;--red:#ff4d5e;--safeB:env(safe-area-inset-bottom,0px);--safeT:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,system-ui,sans-serif;overscroll-behavior:none}
+body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+.app{display:flex;flex-direction:column;height:100%;padding-top:var(--safeT)}
+.screen{display:none;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 20px}
+.screen.on{display:flex;flex-direction:column}
+.muted{color:var(--muted)}
+h2{font-size:22px;font-weight:800;margin:6px 0 10px}
+h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 8px}
+/* header */
+.top{display:flex;align-items:center;gap:10px;padding:8px 14px 0}
+.logo{font-weight:900;font-size:20px;letter-spacing:-.02em}
+.logo b{background:linear-gradient(90deg,var(--pink),var(--yellow));-webkit-background-clip:text;background-clip:text;color:transparent}
+.top .sp{flex:1}
+.ver{font-size:12px;color:var(--muted)}
+/* format chips */
+.fmts{display:flex;gap:8px;overflow-x:auto;padding:2px 0 6px;scrollbar-width:none}
+.fmts::-webkit-scrollbar{display:none}
+.chip{flex:0 0 auto;min-height:44px;padding:0 16px;border-radius:22px;background:var(--card);border:2px solid var(--line);font-weight:800;font-size:16px;display:flex;align-items:center;gap:6px}
+.chip small{font-weight:600;color:var(--muted);font-size:12px}
+.chip.on{background:linear-gradient(135deg,var(--pink),#ff7a3d);border-color:transparent}
+.chip.on small{color:#ffe3ee}
+/* timer */
+#scr-timer{padding-bottom:0}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:180px;text-align:center}
+#status{font-size:18px;font-weight:700;color:var(--muted);min-height:26px}
+#time{font-size:clamp(64px,22vw,150px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.05;transition:color .1s}
+#time.hold{color:var(--red)}
+#time.ready{color:var(--green)}
+#time.run{color:#fff}
+#time.done{color:var(--yellow)}
+#sub{font-size:15px;color:var(--muted);min-height:22px;font-variant-numeric:tabular-nums}
+#pb{display:none;margin-top:6px;padding:6px 14px;border-radius:16px;background:linear-gradient(90deg,var(--yellow),#ff9f1c);color:#2a1600;font-weight:900;font-size:15px;animation:pop .5s ease}
+#pb.on{display:inline-block}
+#warn{display:none;margin-top:6px;color:var(--yellow);font-size:14px;font-weight:700}
+#warn.on{display:block}
+@keyframes pop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.12)}100%{transform:scale(1);opacity:1}}
+.acts{display:flex;gap:8px;justify-content:center;margin:8px 0 4px;min-height:48px;flex-wrap:wrap}
+.btn{min-height:48px;padding:0 18px;border-radius:14px;background:var(--card2);border:2px solid var(--line);font-weight:800;font-size:16px}
+.btn.main{background:linear-gradient(135deg,var(--blue),var(--cyan));border-color:transparent;color:#03122e;min-width:130px}
+.btn.on{background:var(--yellow);color:#2a1600;border-color:transparent}
+.btn.small{min-height:44px;font-size:15px;padding:0 14px}
+.acts .btn[hidden]{display:none}
+.pads{display:flex;gap:12px;padding:8px 0 calc(10px + var(--safeB))}
+.pad{flex:1;height:min(30vh,230px);min-height:130px;border-radius:26px;background:var(--card);border:3px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;color:var(--muted);touch-action:none;transition:background .08s,border-color .08s,transform .08s}
+.pad svg{width:64px;height:64px;opacity:.85}
+.pad.down{background:#3a1030;border-color:var(--red);color:#fff;transform:scale(.98)}
+.pad.down.ready{background:#0d3a22;border-color:var(--green)}
+.pads.locked .pad{opacity:.45}
+#recent{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;font-size:14px;color:var(--muted);min-height:20px;font-variant-numeric:tabular-nums}
+#recent span{background:var(--card);padding:3px 9px;border-radius:10px}
+#recent span.best{color:var(--yellow)}
+/* running: whole screen stops the timer */
+#cover{position:fixed;inset:0;z-index:50;display:none;touch-action:none}
+body.running #cover{display:block}
+body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
+/* cards & lists */
+.card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stat{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px 6px;text-align:center}
+.stat b{display:block;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}
+.stat span{font-size:12px;color:var(--muted);font-weight:700}
+.row{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 4px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row .t{font-size:20px;font-weight:900;font-variant-numeric:tabular-nums;min-width:96px}
+.row .d{flex:1;font-size:13px;color:var(--muted)}
+.row .x{min-width:44px;min-height:44px;border-radius:12px;color:var(--muted);font-size:18px}
+.tag{font-size:11px;font-weight:900;border-radius:8px;padding:2px 6px;background:var(--card2);color:var(--muted)}
+.tag.pb{background:var(--yellow);color:#2a1600}
+.empty{text-align:center;color:var(--muted);padding:30px 10px}
+/* settings */
+.set{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--line)}
+.set:last-child{border-bottom:0}
+.set .l{flex:1}
+.set .l b{display:block;font-size:16px}
+.set .l small{color:var(--muted);font-size:13px}
+.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;gap:3px}
+.seg button{min-height:40px;padding:0 10px;border-radius:9px;font-weight:800;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--blue);color:#fff}
+.item{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:left;border-bottom:1px solid var(--line);padding:6px 0}
+.item:last-child{border-bottom:0}
+.item .ic{font-size:22px;width:30px;text-align:center}
+.item b{display:block;font-size:16px}
+.item small{color:var(--muted);font-size:13px}
+.verline{text-align:center;color:var(--muted);font-size:13px;margin:14px 0 6px}
+/* tabs */
+.tabs{display:flex;background:#100b2b;border-top:2px solid var(--line);padding-bottom:var(--safeB)}
+.tabs button{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:800;color:var(--muted)}
+.tabs button i{font-style:normal;font-size:22px}
+.tabs button.on{color:#fff}
+/* update banner, toast, sheet */
+#upd{position:fixed;left:12px;right:12px;bottom:calc(70px + var(--safeB));z-index:60;display:none;align-items:center;gap:10px;background:linear-gradient(135deg,var(--blue),#6a47ff);border-radius:16px;padding:10px 12px;font-weight:800;box-shadow:0 8px 30px #0008}
+#upd.on{display:flex}
+#upd span{flex:1}
+#upd button{min-height:44px;padding:0 14px;border-radius:12px;background:#fff;color:#1b1250;font-weight:900}
+#toast{position:fixed;left:50%;bottom:calc(140px + var(--safeB));transform:translateX(-50%);z-index:80;background:#fff;color:#140e35;font-weight:800;padding:12px 18px;border-radius:14px;display:none;max-width:90vw;text-align:center;box-shadow:0 8px 30px #0008}
+#sheet{position:fixed;inset:0;z-index:70;background:#000a;display:none;align-items:flex-end;justify-content:center}
+#sheet.on{display:flex}
+#sheetBox{width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:var(--card);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + var(--safeB));-webkit-user-select:text;user-select:text}
+#sheetBox label{display:block;font-weight:800;margin:12px 0 6px}
+textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:16px;padding:10px}
+.sheetbtns{display:flex;gap:10px;margin-top:14px}
+.sheetbtns .btn{flex:1}
+/* phone on its side: hands left and right, timer in the middle */
+@media (orientation:landscape) and (max-height:600px){
+  .top{display:none}
+  #scr-timer.on{display:grid;grid-template-columns:minmax(120px,1fr) minmax(260px,1.7fr) minmax(120px,1fr);grid-template-rows:auto 1fr auto auto;grid-template-areas:"padL fmts padR" "padL stage padR" "padL acts padR" "padL recent padR";column-gap:12px;padding:8px calc(10px + env(safe-area-inset-right,0px)) 8px calc(10px + env(safe-area-inset-left,0px));overflow:hidden}
+  .pads{display:contents}
+  #padL{grid-area:padL} #padR{grid-area:padR}
+  .pad{height:auto;min-height:0}
+  #scr-timer .fmts{grid-area:fmts;justify-content:center}
+  .stage{grid-area:stage;min-height:0}
+  .acts{grid-area:acts;margin:4px 0}
+  #recent{grid-area:recent;padding-bottom:4px}
+  #time{font-size:min(24vh,110px)}
+  .chip{min-height:40px;padding:0 12px;font-size:15px}
+  .tabs button{min-height:46px}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="top"><div class="logo">Stack<b>Pulse</b></div><div class="sp"></div><div class="ver" id="topVer">v__LABEL__</div></header>
+
+  <section class="screen on" id="scr-timer">
+    <div class="fmts" id="fmts"></div>
+    <div class="stage">
+      <div id="status">Put both hands on the pads</div>
+      <div id="time">0.000</div>
+      <div id="sub"></div>
+      <div id="pb">⭐ New personal best!</div>
+      <div id="warn"></div>
+    </div>
+    <div class="acts" id="acts">
+      <button class="btn main" id="resetBtn" hidden>Reset</button>
+      <button class="btn small" id="penBtn" hidden>+2</button>
+      <button class="btn small" id="dnfBtn" hidden>DNF</button>
+      <button class="btn small" id="delBtn" hidden>🗑</button>
+    </div>
+    <div id="recent"></div>
+    <div class="pads" id="pads">
+      <div class="pad" id="padL" data-side="L"><svg viewBox="0 0 64 64"><path d="M22 58c-6-4-12-14-14-22-1-3 2-5 4-3l6 7V12c0-3 4-3 4 0v18-22c0-3 4-3 4 0v22-24c0-3 4-3 4 0v24-20c0-3 4-3 4 0v28c3-5 6-9 9-8 2 1 2 3 1 5-3 6-6 13-10 19-3 4-7 6-12 4z" fill="currentColor"/></svg>Left hand</div>
+      <div class="pad" id="padR" data-side="R"><svg viewBox="0 0 64 64" style="transform:scaleX(-1)"><path d="M22 58c-6-4-12-14-14-22-1-3 2-5 4-3l6 7V12c0-3 4-3 4 0v18-22c0-3 4-3 4 0v22-24c0-3 4-3 4 0v24-20c0-3 4-3 4 0v28c3-5 6-9 9-8 2 1 2 3 1 5-3 6-6 13-10 19-3 4-7 6-12 4z" fill="currentColor"/></svg>Right hand</div>
+    </div>
+  </section>
+
+  <section class="screen" id="scr-times">
+    <h2>My times</h2>
+    <div class="fmts" id="tfmts"></div>
+    <div class="stats" id="tstats"></div>
+    <h3>All times</h3>
+    <div class="card" id="tlist"></div>
+  </section>
+
+  <section class="screen" id="scr-settings">
+    <h2>Settings</h2>
+    <div class="card">
+      <div class="set"><div class="l"><b>Stop the timer by</b><small>How you end a run</small></div><div class="seg" id="setStop"><button data-v="tap">Tap screen</button><button data-v="pads">Both pads</button></div></div>
+      <div class="set"><div class="l"><b>Hold before ready</b><small>Hands down this long before the light turns green</small></div><div class="seg" id="setHold"><button data-v="300">0.3s</button><button data-v="550">0.55s</button><button data-v="1000">1s</button></div></div>
+      <div class="set"><div class="l"><b>Auto reset</b><small>Hands back on the pads starts a fresh run, no Reset tap</small></div><div class="seg" id="setAuto"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+      <div class="set"><div class="l"><b>Sounds</b><small>Beep at green and at the finish</small></div><div class="seg" id="setSound"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+      <div class="set"><div class="l"><b>Keep screen on</b><small>Stops the phone dimming on the timer</small></div><div class="seg" id="setWake"><button data-v="0">Off</button><button data-v="1">On</button></div></div>
+    </div>
+    <h3>Your data</h3>
+    <div class="card">
+      <button class="item" id="bakBtn"><span class="ic">💾</span><span><b>Save a backup file</b><small>All your times, kept on this phone until you save one</small></span></button>
+      <button class="item" id="resBtn"><span class="ic">📂</span><span><b>Restore from a backup file</b><small>Adds the times from a file you saved</small></span></button>
+      <div class="set"><div class="l"><small id="storeLine"></small></div></div>
+    </div>
+    <h3>Help</h3>
+    <div class="card">
+      <button class="item" id="updChk"><span class="ic">🔄</span><span><b>Check for updates</b><small id="updLine">Get the newest version</small></span></button>
+      <button class="item" id="repBtn"><span class="ic">✉️</span><span><b>Report a problem</b><small>Tell us what went wrong. Your version and phone type are added for you.</small></span></button>
+    </div>
+    <div class="verline" id="verLine">StackPulse v__LABEL__ · build __BUILD__</div>
+    <input type="file" id="resFile" accept=".json,application/json" hidden>
+  </section>
+
+  <nav class="tabs" id="tabs">
+    <button data-s="timer" class="on"><i>⏱</i>Timer</button>
+    <button data-s="times"><i>📋</i>Times</button>
+    <button data-s="settings"><i>⚙️</i>Settings</button>
+  </nav>
+</div>
+<div id="cover"></div>
+<div id="upd"><span>A new version is ready</span><button id="updBtn">Update now</button></div>
+<div id="toast"></div>
+<div id="sheet"><div id="sheetBox"></div></div>
+<script>
+'use strict';
+const APP_BUILD = '__BUILD__', APP_LABEL = '__LABEL__';
+const $ = id => document.getElementById(id);
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { toast('Phone storage is full'); } } };
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+function toast(m) { const t = $('toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast._t); toast._t = setTimeout(() => t.style.display = 'none', 2600); }
+function openSheet(html, after) { $('sheetBox').innerHTML = html; $('sheet').classList.add('on'); if (after) after($('sheetBox')); }
+function closeSheet() { $('sheet').classList.remove('on'); }
+$('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+
+/* ---------- formats ----------
+   id is permanent (saved times point to it). min = fastest time we believe is a real run (ms); faster is flagged. */
+const FORMATS = [
+  { id: '333', name: '3-3-3', cups: '9 cups', min: 1000 },
+  { id: '363', name: '3-6-3', cups: '12 cups', min: 1400 },
+  { id: 'cyc', name: 'Cycle', cups: '12 cups', min: 4000 },
+  { id: 'free', name: 'Practice', cups: 'any', min: 0 }
+];
+const fmtById = id => FORMATS.find(f => f.id === id) || FORMATS[0];
+
+/* ---------- settings ---------- */
+const S = Object.assign({ fmt: '333', stop: 'tap', hold: 550, auto: 0, sound: 1, wake: 1 }, LS.get('stk_set', {}));
+const saveS = () => LS.set('stk_set', S);
+
+/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool) } */
+let TIMES = LS.get('stk_times', []);
+const saveTimes = () => LS.set('stk_times', TIMES);
+const total = r => r.dnf ? Infinity : r.ms + (r.pen || 0);
+function fmtMs(ms, dec) {
+  if (ms === Infinity) return 'DNF';
+  if (ms == null || isNaN(ms)) return '—';
+  dec = dec == null ? 3 : dec;
+  const s = ms / 1000;
+  if (s < 60) return s.toFixed(dec);
+  const m = Math.floor(s / 60), r = s - m * 60;
+  return m + ':' + (r < 10 ? '0' : '') + r.toFixed(dec);
+}
+const timesFor = f => TIMES.filter(r => r.f === f);
+function bestOf(list) { let b = null; for (const r of list) if (!r.dnf && (!b || total(r) < total(b))) b = r; return b; }
+/* average of 5: drop the fastest and slowest of the last 5, average the middle 3 (one DNF counts as slowest; two make it DNF) */
+function ao5(list) {
+  if (list.length < 5) return null;
+  const t = list.slice(-5).map(total).sort((a, b) => a - b);
+  if (t[3] === Infinity) return Infinity;
+  return (t[1] + t[2] + t[3]) / 3;
+}
+
+/* ---------- sound ---------- */
+let actx = null;
+function beep(freq, dur, vol) {
+  if (!S.sound) return;
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+    const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime;
+    o.frequency.value = freq; o.type = 'sine';
+    g.gain.setValueAtTime(vol || 0.25, t); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur + 0.02);
+  } catch (e) {}
+}
+
+/* ---------- the timer ----------
+   idle → (both hands down) hold → (held long enough) ready → (a hand lifts) running → (tap / both pads) done → Reset → idle */
+const T = { state: 'idle', t0: 0, ms: 0, holdTimer: 0, raf: 0, last: null, stopArmed: 0 };
+const down = { L: new Set(), R: new Set() };   // pointer ids on each pad
+const bothDown = () => down.L.size > 0 && down.R.size > 0;
+function setState(st) {
+  T.state = st;
+  const time = $('time');
+  time.className = { hold: 'hold', ready: 'ready', running: 'run', done: 'done' }[st] || '';
+  document.body.classList.toggle('running', st === 'running' && S.stop === 'tap');
+  $('pads').classList.toggle('locked', st === 'done' && !S.auto);
+  $('padL').classList.toggle('ready', st === 'ready'); $('padR').classList.toggle('ready', st === 'ready');
+  const msg = {
+    idle: 'Put both hands on the pads',
+    hold: 'Hold…',
+    ready: 'Go when ready!',
+    running: S.stop === 'tap' ? 'Tap anywhere to stop' : 'Both hands on the pads to stop',
+    done: S.auto ? 'Hands on the pads to go again' : 'Tap Reset to go again'
+  }[st];
+  $('status').textContent = msg;
+  const showActs = st === 'done' && T.last;
+  $('resetBtn').hidden = st !== 'done';
+  ['penBtn', 'dnfBtn', 'delBtn'].forEach(id => $(id).hidden = !showActs);
+  if (st !== 'done') { $('pb').classList.remove('on'); $('warn').classList.remove('on'); }
+}
+function padsChanged() {
+  $('padL').classList.toggle('down', down.L.size > 0);
+  $('padR').classList.toggle('down', down.R.size > 0);
+  const st = T.state;
+  if (st === 'done' && !bothDown()) T.doneLifted = true;
+  if (st === 'done' && S.auto && bothDown() && T.doneLifted) { reset(); }
+  if (T.state === 'idle' && bothDown()) {
+    setState('hold');
+    clearTimeout(T.holdTimer);
+    T.holdTimer = setTimeout(() => { if (T.state === 'hold' && bothDown()) { setState('ready'); beep(880, 0.12); } }, S.hold);
+  } else if (T.state === 'hold' && !bothDown()) {
+    clearTimeout(T.holdTimer); setState('idle');
+  } else if (T.state === 'ready' && !bothDown()) {
+    start();
+  } else if (T.state === 'running' && S.stop === 'pads' && bothDown() && performance.now() - T.t0 > 300) {
+    stop();
+  }
+}
+function start() {
+  T.t0 = performance.now(); T.last = null; setState('running');
+  const tick = () => { if (T.state !== 'running') return; $('time').textContent = fmtMs(performance.now() - T.t0, 2); T.raf = requestAnimationFrame(tick); };
+  T.raf = requestAnimationFrame(tick);
+}
+function stop(at) {
+  if (T.state !== 'running') return;
+  const ms = Math.max(0, Math.round((at || performance.now()) - T.t0));
+  cancelAnimationFrame(T.raf);
+  T.ms = ms; $('time').textContent = fmtMs(ms);
+  beep(1320, 0.18, 0.3);
+  const f = fmtById(S.fmt);
+  const prev = bestOf(timesFor(f.id));
+  const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), f: f.id, ms, at: Date.now(), pen: 0, dnf: false };
+  if (f.min && ms < f.min) rec.fast = true;
+  TIMES.push(rec); saveTimes(); T.last = rec;
+  T.doneLifted = !bothDown();
+  setState('done');
+  if (rec.fast) { $('warn').textContent = 'That is faster than the world record. Was it a slip? Tap 🗑 to remove it.'; $('warn').classList.add('on'); }
+  else if (prev && ms < total(prev)) { $('pb').classList.add('on'); beep(1760, 0.25, 0.25); }
+  else if (!prev && f.id !== 'free') { $('pb').textContent = '⭐ First ' + f.name + ' time!'; $('pb').classList.add('on'); }
+  renderTimerInfo();
+}
+function reset() {
+  clearTimeout(T.holdTimer); cancelAnimationFrame(T.raf);
+  T.last = null; $('time').textContent = fmtMs(0);
+  $('pb').textContent = '⭐ New personal best!';
+  setState('idle');
+  if (bothDown()) padsChanged();
+}
+/* pads: track each finger by pointer id */
+function padDown(e) {
+  e.preventDefault();
+  const side = e.currentTarget.dataset.side;
+  if (T.state === 'running' && S.stop === 'tap') { stop(); return; }
+  down[side].add(e.pointerId);
+  padsChanged();
+}
+function pointerGone(e) {
+  let hit = false;
+  for (const s of ['L', 'R']) if (down[s].delete(e.pointerId)) hit = true;
+  if (hit) padsChanged();
+}
+for (const id of ['padL', 'padR']) {
+  const el = $(id);
+  el.addEventListener('pointerdown', padDown);
+  el.addEventListener('contextmenu', e => e.preventDefault());
+}
+window.addEventListener('pointerup', pointerGone);
+window.addEventListener('pointercancel', pointerGone);
+/* stop the iPhone magnifier / text callout on long presses */
+['padL', 'padR', 'cover'].forEach(id => $(id).addEventListener('touchstart', e => e.preventDefault(), { passive: false }));
+/* while running in tap mode, the whole screen is a stop button (ignore the first 0.15 s so the lifting hands can't stop it) */
+$('cover').addEventListener('pointerdown', e => { e.preventDefault(); if (T.state === 'running' && performance.now() - T.t0 > 150) stop(); });
+/* keyboard (desktop / tests): hold Space = both hands; any key stops */
+let spaceDown = false;
+window.addEventListener('keydown', e => {
+  if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
+  if (T.state === 'running') { e.preventDefault(); if (performance.now() - T.t0 > 150) stop(); return; }
+  if (e.code === 'Space' && !e.repeat) { e.preventDefault(); spaceDown = true; down.L.add('k'); down.R.add('k'); padsChanged(); }
+});
+window.addEventListener('keyup', e => { if (e.code === 'Space' && spaceDown) { spaceDown = false; down.L.delete('k'); down.R.delete('k'); padsChanged(); } });
+/* leaving the app mid-run: drop all fingers so nothing sticks */
+document.addEventListener('visibilitychange', () => { if (document.hidden) { down.L.clear(); down.R.clear(); if (T.state === 'hold' || T.state === 'ready') { clearTimeout(T.holdTimer); setState('idle'); } padsChanged(); } else wake(); });
+
+$('resetBtn').onclick = reset;
+$('penBtn').onclick = () => { if (!T.last) return; T.last.pen = T.last.pen ? 0 : 2000; T.last.dnf = false; saveTimes(); showLast(); };
+$('dnfBtn').onclick = () => { if (!T.last) return; T.last.dnf = !T.last.dnf; T.last.pen = 0; saveTimes(); showLast(); };
+$('delBtn').onclick = () => { if (!T.last) return; TIMES = TIMES.filter(r => r !== T.last); saveTimes(); T.last = null; toast('Time removed'); reset(); renderTimerInfo(); };
+function showLast() {
+  const r = T.last;
+  $('time').textContent = r.dnf ? 'DNF' : fmtMs(total(r)) + (r.pen ? '+' : '');
+  $('penBtn').classList.toggle('on', !!r.pen); $('dnfBtn').classList.toggle('on', !!r.dnf);
+  $('pb').classList.remove('on');
+  setState('done'); renderTimerInfo();
+}
+
+/* ---------- timer screen info ---------- */
+function renderFormats(el, cur, onPick) {
+  el.innerHTML = FORMATS.map(f => '<button class="chip' + (f.id === cur ? ' on' : '') + '" data-f="' + f.id + '">' + f.name + ' <small>' + f.cups + '</small></button>').join('');
+  el.querySelectorAll('.chip').forEach(b => b.onclick = () => onPick(b.dataset.f));
+}
+function renderTimerInfo() {
+  renderFormats($('fmts'), S.fmt, f => { if (T.state === 'running') return; S.fmt = f; saveS(); reset(); renderTimerInfo(); });
+  const list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
+  $('sub').textContent = list.length ? 'Best ' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg of 5 ' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + ' run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
+  const last = list.slice(-5).reverse();
+  $('recent').innerHTML = last.map(r => '<span' + (b && r === b ? ' class="best"' : '') + '>' + (r.dnf ? 'DNF' : fmtMs(total(r), 2) + (r.pen ? '+' : '')) + '</span>').join('');
+  if (T.last) { $('penBtn').classList.toggle('on', !!T.last.pen); $('dnfBtn').classList.toggle('on', !!T.last.dnf); }
+}
+
+/* ---------- Times screen ---------- */
+let timesFmt = null;
+function renderTimes() {
+  const f = timesFmt || S.fmt;
+  renderFormats($('tfmts'), f, id => { timesFmt = id; renderTimes(); });
+  const list = timesFor(f), b = bestOf(list), a = ao5(list);
+  const today = new Date().toDateString(), tb = bestOf(list.filter(r => new Date(r.at).toDateString() === today));
+  $('tstats').innerHTML = [['Best', b ? fmtMs(total(b)) : '—'], ['Avg of 5', a == null ? '—' : fmtMs(a)], ['Today', tb ? fmtMs(total(tb)) : '—']].map(x => '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>').join('');
+  if (!list.length) { $('tlist').innerHTML = '<div class="empty">No ' + esc(fmtById(f).name) + ' times yet.<br>Go to the Timer and stack!</div>'; return; }
+  $('tlist').innerHTML = list.slice().reverse().slice(0, 300).map(r => {
+    const d = new Date(r.at);
+    return '<div class="row"><div class="t">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + '</div><div class="d">' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) +
+      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Remove">🗑</button></div>';
+  }).join('');
+  $('tlist').querySelectorAll('.x').forEach(btn => btn.onclick = () => {
+    const r = TIMES.find(x => x.id === btn.dataset.id); if (!r) return;
+    openSheet('<h2>Remove this time?</h2><p class="muted">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + ' · ' + esc(fmtById(r.f).name) + ' · ' + new Date(r.at).toLocaleString() + '</p><div class="sheetbtns"><button class="btn" id="shNo">Keep</button><button class="btn main" id="shYes">Remove</button></div>',
+      () => { $('shNo').onclick = closeSheet; $('shYes').onclick = () => { TIMES = TIMES.filter(x => x !== r); if (T.last === r) T.last = null; saveTimes(); closeSheet(); renderTimes(); renderTimerInfo(); toast('Time removed'); }; });
+  });
+}
+
+/* ---------- Settings screen ---------- */
+function bindSeg(id, key, num) {
+  const el = $(id);
+  const paint = () => el.querySelectorAll('button').forEach(b => b.classList.toggle('on', String(S[key]) === b.dataset.v));
+  el.querySelectorAll('button').forEach(b => b.onclick = () => { S[key] = num ? +b.dataset.v : b.dataset.v; saveS(); paint(); if (key === 'wake') wake(); if (T.state !== 'running') setState(T.state); });
+  paint();
+}
+bindSeg('setStop', 'stop'); bindSeg('setHold', 'hold', true); bindSeg('setAuto', 'auto', true); bindSeg('setSound', 'sound', true); bindSeg('setWake', 'wake', true);
+function storeLine() {
+  let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {}
+  const bk = LS.get('stk_backup_at', 0);
+  $('storeLine').textContent = TIMES.length + ' times saved on this phone (' + (n * 2 / 1024).toFixed(1) + ' KB used). ' + (bk ? 'Last backup ' + new Date(bk).toLocaleDateString() + '.' : 'No backup saved yet.');
+}
+$('bakBtn').onclick = () => {
+  const data = JSON.stringify({ app: 'stackpulse', v: 1, build: APP_BUILD, saved: new Date().toISOString(), settings: S, times: TIMES });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  a.download = 'stackpulse-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+  LS.set('stk_backup_at', Date.now()); storeLine(); toast('Backup file saved');
+};
+$('resBtn').onclick = () => $('resFile').click();
+$('resFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (d.app !== 'stackpulse' || !Array.isArray(d.times)) throw 0;
+    const have = new Set(TIMES.map(r => r.id)); let added = 0;
+    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast }); added++; }
+    TIMES.sort((a, b) => a.at - b.at); saveTimes(); renderTimerInfo(); storeLine();
+    toast(added ? 'Restored ' + added + ' time' + (added === 1 ? '' : 's') : 'Nothing new in that file');
+  } catch (err) { toast('That is not a StackPulse backup file'); }
+};
+
+/* ---------- screens ---------- */
+function go(s) {
+  if (T.state === 'running') return;
+  document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.id === 'scr-' + s));
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  if (s === 'times') renderTimes();
+  if (s === 'settings') storeLine();
+  wake();
+}
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => go(b.dataset.s));
+
+/* ---------- keep the screen on while on the timer ---------- */
+let wakeLock = null;
+async function wake() {
+  const want = S.wake && !document.hidden && $('scr-timer').classList.contains('on');
+  try {
+    if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
+    else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch (e) { wakeLock = null; }
+}
+
+/* ---------- updates ---------- */
+let swWaiting = null, wantReload = false;
+function showUpdate(w) { swWaiting = w; $('upd').classList.toggle('on', T.state !== 'running'); }
+async function hardReload() { try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (e) {} location.reload(); }
+$('updBtn').onclick = async () => {
+  if (T.state === 'running') return;
+  $('updBtn').textContent = 'Updating…'; wantReload = true;
+  setTimeout(hardReload, 4000);
+  try { const reg = await navigator.serviceWorker.getRegistration(); if (reg) { await reg.update().catch(() => {}); const w = reg.waiting || swWaiting; if (w && w.state !== 'redundant') { w.postMessage('skipWaiting'); return; } } } catch (e) {}
+  hardReload();
+};
+async function checkUpdates() {
+  $('updLine').textContent = 'Checking…';
+  try {
+    const r = await fetch('/api/health', { cache: 'no-store' }); const h = await r.json();
+    if (h.build && h.build !== APP_BUILD) {
+      $('updLine').textContent = 'Version ' + h.label + ' is ready';
+      const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+      if (reg) await reg.update().catch(() => {});
+      showUpdate(reg && (reg.waiting || reg.installing) || swWaiting || {});
+      $('upd').classList.add('on');
+    } else { $('updLine').textContent = 'You have the newest version (v' + APP_LABEL + ')'; toast('You have the newest version'); }
+  } catch (e) { $('updLine').textContent = 'Could not check. Are you online?'; }
+}
+$('updChk').onclick = checkUpdates;
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('/sw.js').then(reg => {
+    if (reg.waiting && navigator.serviceWorker.controller) showUpdate(reg.waiting);
+    reg.addEventListener('updatefound', () => { const w = reg.installing; if (!w) return;
+      w.addEventListener('statechange', () => { if (w.state === 'installed' && navigator.serviceWorker.controller) showUpdate(w); }); });
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && T.state !== 'running') reg.update().catch(() => {}); });
+    setInterval(() => { if (T.state !== 'running') reg.update().catch(() => {}); }, 15 * 60 * 1000);
+  }).catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (wantReload) location.reload(); });
+}
+setInterval(() => { if (swWaiting) $('upd').classList.toggle('on', T.state !== 'running'); }, 1000);
+
+/* ---------- Report a problem: short in-app form, then a ready-to-send email ----------
+   The Gmail app on iPhone drops line breaks when it sends, so every part starts with a marker (1) 2) •). */
+const REPORT_TO = 'support@shotpulse.app';
+function reportInfo() {
+  const ua = navigator.userAgent || '';
+  const dev = /iPhone/.test(ua) ? 'iPhone' : /iPad/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ? 'iPad' : /Android/.test(ua) ? (/Mobile/.test(ua) ? 'Android phone' : 'Android tablet') : /Mac/.test(ua) ? 'Mac' : /Windows/.test(ua) ? 'Windows' : 'Other';
+  const ios = ua.match(/OS (\d+)[_.](\d+)/), and = ua.match(/Android ([\d.]+)/);
+  const os = ios && /iPhone|iPad/.test(ua) ? 'iOS ' + ios[1] + '.' + ios[2] : and ? 'Android ' + and[1] : '';
+  const inst = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone ? 'home-screen app' : 'browser';
+  const scr = document.querySelector('.screen.on');
+  return [
+    'Build: ' + APP_BUILD + ' (v' + APP_LABEL + ')',
+    'Device: ' + dev + (os ? ' (' + os + ')' : ''),
+    'Opened as: ' + inst,
+    'Screen: ' + screen.width + 'x' + screen.height + ', window ' + innerWidth + 'x' + innerHeight,
+    'Page: ' + (scr ? scr.id.replace('scr-', '') : '?'),
+    'Online: ' + (navigator.onLine === false ? 'no' : 'yes'),
+    'Times on this phone: ' + TIMES.length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state,
+    'Time: ' + new Date().toString(),
+    'Browser: ' + ua
+  ].join('\n');
+}
+function reportUrl(what, expected) {
+  const clean = v => String(v || '').trim().replace(/\s*[\r\n]+\s*/g, ' / ').slice(0, 1000);
+  const subject = 'StackPulse problem (' + APP_BUILD + ')';
+  const body = '1) What happened: ' + clean(what) + '\n\n2) What I expected: ' + clean(expected) + '\n\n— Details for the fix (please leave) —\n' + reportInfo().split('\n').map(l => '• ' + l).join('\n');
+  return 'mailto:' + REPORT_TO + '?subject=' + encodeURIComponent(subject) + '&body=' + encodeURIComponent(body).replace(/%0A/g, '%0D%0A');
+}
+function reportProblem(what, expected) { location.href = reportUrl(what, expected); setTimeout(() => toast('If no email opened, write to ' + REPORT_TO), 1200); }
+function reportSheet() {
+  openSheet('<h2>Report a problem</h2>' +
+    '<label for="repWhat">What happened?</label><textarea id="repWhat" maxlength="1000" style="height:96px" placeholder="e.g. I lifted my hands and the timer did not start."></textarea>' +
+    '<label for="repExp">What did you expect?</label><textarea id="repExp" maxlength="1000" style="height:72px" placeholder="e.g. The timer to start right away."></textarea>' +
+    '<p class="muted" style="margin-top:10px;font-size:13px">Next, your email app opens with this filled in, plus your version and phone type. Just tap Send.</p>' +
+    '<div class="sheetbtns"><button class="btn" id="repCancel">Cancel</button><button class="btn main" id="repGo">Open email</button></div>',
+    () => { $('repCancel').onclick = closeSheet; $('repGo').onclick = () => { const w = $('repWhat').value, x = $('repExp').value; closeSheet(); reportProblem(w, x); }; setTimeout(() => { try { $('repWhat').focus(); } catch (e) {} }, 300); });
+}
+$('repBtn').onclick = reportSheet;
+
+/* ---------- boot ---------- */
+setState('idle'); renderTimerInfo(); wake();
+window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, reportInfo, reportUrl, reportSheet, go, FORMATS };
+</script>
+</body>
+</html>

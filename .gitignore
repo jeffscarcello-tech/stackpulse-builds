@@ -1,0 +1,3 @@
+dist/
+source/tests/browser/out/
+__pycache__/
