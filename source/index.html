@@ -117,6 +117,11 @@ body.running .nudge{visibility:hidden}
 /* board */
 .seg.wide{margin:2px 0 10px}
 .seg.wide button{flex:1}
+.frbar{display:flex;gap:8px;margin:0 0 10px}
+.frbar[hidden]{display:none}
+.frbar .btn{flex:1}
+.fcode{font-size:38px;font-weight:900;letter-spacing:.18em;text-align:center;margin:8px 0 4px;font-variant-numeric:tabular-nums;-webkit-user-select:all;user-select:all}
+input.txt.code{text-transform:uppercase;letter-spacing:.2em;font-weight:900;text-align:center;font-size:22px}
 .brow{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 8px;border-radius:14px}
 .brow:nth-child(odd){background:#140f33}
 .brow.me{background:#1b2c5a;border:2px solid var(--blue)}
@@ -231,7 +236,9 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   <section class="screen" id="scr-board">
     <h2>Leaderboard</h2>
     <div class="fmts" id="bfmts"></div>
+    <div class="seg wide" id="bscope"><button data-v="all">🌎 Everyone</button><button data-v="friends">👋 Friends</button></div>
     <div class="seg wide" id="brange"><button data-v="week">This week</button><button data-v="all">All time</button></div>
+    <div class="frbar" id="frbar" hidden><button class="btn main" id="frAdd">👋 Add a friend</button><button class="btn" id="frMine">My code</button></div>
     <div id="blist"></div>
   </section>
 

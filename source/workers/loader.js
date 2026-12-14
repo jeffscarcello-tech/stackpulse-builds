@@ -2,7 +2,7 @@
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
 import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l2';                 // loader version (shown in /api/health)
+const LOADER = 'l3';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
@@ -10,6 +10,8 @@ const NEW_PLAYERS_PER_HOUR = 6;      // new players one network address may make
 const NEW_PLAYERS_PER_DAY = 20;      // ... and per day
 const RUNS_PER_DAY = 1500;           // most runs one player can send in a day
 const BOARD_SIZE = 50;               // rows on each leaderboard
+const MAX_FRIENDS = 100;             // friends per player
+const FRIEND_ADDS_PER_DAY = 40;      // friend codes one player may try per day
 // -------------------------------
 
 let appCache = null, appChecked = 0;
@@ -47,7 +49,9 @@ async function tables(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS runs_week ON runs (f, ok, sat)'),
     db.prepare('CREATE TABLE IF NOT EXISTS bests (pid TEXT NOT NULL, f TEXT NOT NULL, ms INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pid, f))'),
     db.prepare('CREATE INDEX IF NOT EXISTS bests_f ON bests (f, ms)'),
-    db.prepare('CREATE TABLE IF NOT EXISTS ratelimit (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)')
+    db.prepare('CREATE TABLE IF NOT EXISTS ratelimit (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (a, b))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS fcodes (code TEXT PRIMARY KEY, pid TEXT NOT NULL UNIQUE)')
   ]);
   tablesReady = true;
 }
@@ -173,17 +177,71 @@ async function board(request, env, url) {
   const f = url.searchParams.get('f'), range = url.searchParams.get('range') === 'week' ? 'week' : 'all';
   if (!BOARD_FORMATS.includes(f)) return json({ error: 'bad_format' }, 400);
   const me = await auth(request, db);
+  const friendsOnly = url.searchParams.get('scope') === 'friends';
+  if (friendsOnly && !me) return json({ error: 'no_player' }, 401);
+  /* friends board: only me and my friends (the extra condition is always true on the Everyone board) */
+  const F = friendsOnly ? ' AND (p.id = ?9 OR p.id IN (SELECT b FROM friends WHERE a = ?9))' : ' AND ?9 IS NOT NULL';
+  const meId = me ? me.id : '-';
   let rows, mine = null;
   if (range === 'all') {
-    rows = (await db.prepare('SELECT b.pid, b.ms, p.name, p.avatar, p.xp FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND p.hidden = 0 ORDER BY b.ms, b.at LIMIT ?2').bind(f, BOARD_SIZE).all()).results || [];
-    if (me) { const b = await db.prepare('SELECT ms FROM bests WHERE pid = ?1 AND f = ?2').bind(me.id, f).first(); if (b) { const r = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND p.hidden = 0').bind(f, b.ms).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
+    rows = (await db.prepare('SELECT b.pid, b.ms, p.name, p.avatar, p.xp FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND p.hidden = 0' + F + ' ORDER BY b.ms, b.at LIMIT ?2').bind(f, BOARD_SIZE, null, null, null, null, null, null, meId).all()).results || [];
+    if (me) { const b = await db.prepare('SELECT ms FROM bests WHERE pid = ?1 AND f = ?2').bind(me.id, f).first(); if (b) { const r = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND p.hidden = 0' + F).bind(f, b.ms, null, null, null, null, null, null, meId).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
   } else {
     const ws = weekStart(Date.now());
-    rows = (await db.prepare('SELECT r.pid, MIN(r.ms + r.pen) AS ms, p.name, p.avatar, p.xp FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0 GROUP BY r.pid ORDER BY ms LIMIT ?3').bind(f, ws, BOARD_SIZE).all()).results || [];
-    if (me) { const b = await db.prepare('SELECT MIN(ms + pen) AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 AND sat >= ?3').bind(me.id, f, ws).first(); if (b && b.ms != null) { const r = await db.prepare('SELECT COUNT(*) AS n FROM (SELECT r.pid, MIN(r.ms + r.pen) AS m FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0 GROUP BY r.pid) WHERE m < ?3').bind(f, ws, b.ms).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
+    rows = (await db.prepare('SELECT r.pid, MIN(r.ms + r.pen) AS ms, p.name, p.avatar, p.xp FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0' + F + ' GROUP BY r.pid ORDER BY ms LIMIT ?3').bind(f, ws, BOARD_SIZE, null, null, null, null, null, meId).all()).results || [];
+    if (me) { const b = await db.prepare('SELECT MIN(ms + pen) AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 AND sat >= ?3').bind(me.id, f, ws).first(); if (b && b.ms != null) { const r = await db.prepare('SELECT COUNT(*) AS n FROM (SELECT r.pid, MIN(r.ms + r.pen) AS m FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0' + F + ' GROUP BY r.pid) WHERE m < ?3').bind(f, ws, b.ms, null, null, null, null, null, meId).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
   }
-  const players = (await db.prepare('SELECT COUNT(*) AS n FROM bests WHERE f = ?1').bind(f).first()).n;
-  return json({ f, range, rows: rows.map((r, i) => ({ rank: i + 1, me: !!(me && r.pid === me.id), name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, ms: r.ms })), mine, players, resets: range === 'week' ? weekStart(Date.now()) + 7 * 86400000 : null });
+  const players = friendsOnly ? (await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1').bind(meId).first()).n + 1 : (await db.prepare('SELECT COUNT(*) AS n FROM bests WHERE f = ?1').bind(f).first()).n;
+  return json({ f, range, scope: friendsOnly ? 'friends' : 'all', rows: rows.map((r, i) => ({ rank: i + 1, me: !!(me && r.pid === me.id), name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, ms: r.ms })), mine, players, resets: range === 'week' ? weekStart(Date.now()) + 7 * 86400000 : null });
+}
+/* ---------- friends: a short code per player; adding is two-way, so each shows on the other's Friends board ---------- */
+const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+async function myCode(db, pid) {
+  const r = await db.prepare('SELECT code FROM fcodes WHERE pid = ?1').bind(pid).first();
+  if (r) return r.code;
+  for (let i = 0; i < 8; i++) {
+    const code = [...crypto.getRandomValues(new Uint8Array(6))].map(b => CODE_ABC[b % CODE_ABC.length]).join('');
+    const ins = await db.prepare('INSERT OR IGNORE INTO fcodes (code, pid) VALUES (?1, ?2)').bind(code, pid).run();
+    if (ins.meta && ins.meta.changes) return code;
+    const again = await db.prepare('SELECT code FROM fcodes WHERE pid = ?1').bind(pid).first(); if (again) return again.code;
+  }
+  throw new Error('no_code');
+}
+const normCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+async function friendList(db, pid) {
+  const rows = (await db.prepare('SELECT p.name, p.avatar, p.xp, c.code FROM friends f JOIN players p ON p.id = f.b LEFT JOIN fcodes c ON c.pid = f.b WHERE f.a = ?1 ORDER BY p.name COLLATE NOCASE').bind(pid).all()).results || [];
+  return rows.map(r => ({ name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, code: r.code }));
+}
+async function friendsApi(request, env, op) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  if (op === '' && request.method === 'GET') return json({ code: await myCode(db, p.id), friends: await friendList(db, p.id) });
+  const b = await body(request); if (!b) return json({ error: 'bad_request' }, 400);
+  const code = normCode(b.code);
+  if (code.length !== 6) return json({ error: 'bad_code' }, 400);
+  if (op === 'add' && request.method === 'POST') {
+    if (await hit(db, 'fr:' + p.id, FRIEND_ADDS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
+    const t = await db.prepare('SELECT pid FROM fcodes WHERE code = ?1').bind(code).first();
+    if (!t) return json({ error: 'no_such_code' }, 404);
+    if (t.pid === p.id) return json({ error: 'own_code' }, 400);
+    const n = (await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1').bind(p.id).first()).n;
+    if (n >= MAX_FRIENDS) return json({ error: 'too_many' }, 400);
+    const now = Date.now();
+    await db.batch([
+      db.prepare('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?1, ?2, ?3)').bind(p.id, t.pid, now),
+      db.prepare('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?1, ?2, ?3)').bind(t.pid, p.id, now)
+    ]);
+    const who = await db.prepare('SELECT name FROM players WHERE id = ?1').bind(t.pid).first();
+    return json({ added: who ? who.name : '', code: await myCode(db, p.id), friends: await friendList(db, p.id) });
+  }
+  if (op === 'remove' && request.method === 'POST') {
+    const t = await db.prepare('SELECT pid FROM fcodes WHERE code = ?1').bind(code).first();
+    if (t) await db.batch([
+      db.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2').bind(p.id, t.pid),
+      db.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2').bind(t.pid, p.id)
+    ]);
+    return json({ code: await myCode(db, p.id), friends: await friendList(db, p.id) });
+  }
+  return json({ error: 'not_found' }, 404);
 }
 async function api(request, env, op, url) {
   if (op === 'player/new' && request.method === 'POST') return newPlayer(request, env);
@@ -191,6 +249,7 @@ async function api(request, env, op, url) {
   if (op === 'player/update' && request.method === 'POST') return updatePlayer(request, env);
   if (op === 'runs' && request.method === 'POST') return postRuns(request, env);
   if (op === 'board') return board(request, env, url);
+  if (op === 'friends' || op.startsWith('friends/')) return friendsApi(request, env, op.slice(8).replace(/^\//, ''));
   return json({ error: 'not_found' }, 404);
 }
 

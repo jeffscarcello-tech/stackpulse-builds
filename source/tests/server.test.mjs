@@ -83,6 +83,22 @@ x = await call('board?f=333&range=week'); assert.equal(x.j.rows[0].ms, 2500); as
 x = await call('board?f=363&range=all', { key: emma }); assert.equal(x.j.rows.length, 1); assert.equal(x.j.mine, null);
 x = await call('board?f=free'); assert.equal(x.status, 400);
 x = await call('me', { key: max }); assert.equal(x.j.player.st.rank['333'], 1); assert.ok(x.j.player.ach.rank1, 'rank1 earned');
+// friends: codes, two-way add, friends-only boards
+x = await call('player/new', { ip: '6.6.6.6', body: { name: 'Zed', avatar: look } }); const zed = x.j.key;
+await call('runs', { key: zed, body: { runs: [run('cccc1', '333', 2000, '2026-12-14')] } });
+x = await call('friends', { key: emma }); const emmaCode = x.j.code; assert.match(emmaCode, /^[A-Z2-9]{6}$/); assert.equal(x.j.friends.length, 0);
+x = await call('friends', { key: emma }); assert.equal(x.j.code, emmaCode, 'code stays the same');
+x = await call('friends/add', { key: emma, body: { code: emmaCode } }); assert.equal(x.j.error, 'own_code');
+x = await call('friends/add', { key: emma, body: { code: 'ZZZZZZ' } }); assert.equal(x.status, 404);
+x = await call('board?f=333&range=all&scope=friends', { key: emma }); assert.equal(x.j.rows.length, 1, 'no friends: just me'); assert.equal(x.j.rows[0].me, true);
+x = await call('board?f=333&range=all&scope=friends'); assert.equal(x.status, 401);
+x = await call('friends/add', { key: max, body: { code: emmaCode.toLowerCase().slice(0, 3) + '-' + emmaCode.slice(3) } }); assert.equal(x.j.added, 'Emma', 'code typed in lower case with a dash works'); assert.equal(x.j.friends[0].name, 'Emma');
+x = await call('friends', { key: emma }); assert.equal(x.j.friends.length, 1); assert.equal(x.j.friends[0].name, 'Max', 'adding is two-way');
+x = await call('board?f=333&range=all&scope=friends', { key: emma }); assert.deepEqual(x.j.rows.map(r => r.name), ['Max', 'Emma']); assert.equal(x.j.mine.rank, 2);
+x = await call('board?f=333&range=week&scope=friends', { key: emma }); assert.deepEqual(x.j.rows.map(r => r.name), ['Max', 'Emma'], 'week friends board leaves out Zed');
+x = await call('board?f=333&range=all', { key: emma }); assert.ok(x.j.rows.some(r => r.name === 'Zed'), 'everyone board still has Zed');
+x = await call('friends/remove', { key: emma, body: { code: x.j.rows.length && (await call('friends', { key: max })).j.code } }); assert.equal(x.j.friends.length, 0);
+x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0, 'removing is two-way');
 // rate limit on new players
 let last; for (let i = 0; i < 8; i++) last = await call('player/new', { ip: '7.7.7.7', body: { name: 'Kid' + i, avatar: look } });
 assert.equal(last.status, 429);

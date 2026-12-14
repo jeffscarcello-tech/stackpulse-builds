@@ -211,6 +211,7 @@ function editPlayer(p) {
             if (first) { for (const r of TIMES) if (!r.p) { r.p = np.id; r.up = 0; } saveTimes(); }   // the first player takes over this phone's guest times
             ACTIVE = np.id; LS.set('stk_active', ACTIVE); closeSheet(); reset(); renderTimerInfo(); renderWho(); syncSoon();
             toast('Welcome, ' + np.name + '!');
+            const pend = LS.get('stk_pending_friend', ''); if (pend) setTimeout(() => friendsSheet(pend), 600);
           }
         } catch (e) { toast(ERR[e.code] || (navigator.onLine ? 'Could not save. Try again.' : 'You need to be online for this')); }
         finally { const b = $('edGo'); if (b) b.disabled = false; }
@@ -219,23 +220,63 @@ function editPlayer(p) {
     });
 }
 
+/* ---------- friends: share a 6-letter code; adding is two-way ---------- */
+const FR_ERR = { own_code: 'That’s your own code', no_such_code: 'No player has that code. Check the letters.', bad_code: 'Codes have 6 letters and numbers', too_many: 'You have the most friends allowed (100)', slow_down: 'Too many tries today. Try again tomorrow.' };
+async function friendsSheet(prefill) {
+  const p = activeP();
+  if (!p) { toast('Make a player first'); editPlayer(null); return; }
+  openSheet('<h2>Friends</h2><p class="muted">Friends see each other on the 👋 Friends leaderboard.</p><div class="card" style="margin-top:10px;text-align:center"><div class="muted" style="font-weight:800">' + esc(p.name) + '’s friend code</div><div class="fcode" id="frCode">······</div><div class="sheetbtns" style="margin-top:6px"><button class="btn main" id="frShare">📤 Send invite</button><button class="btn" id="frCopy">Copy code</button></div></div>' +
+    '<label for="frIn">Add a friend’s code</label><input class="txt code" id="frIn" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="ABC123" value="' + esc(prefill || '') + '"><div class="sheetbtns"><button class="btn main" id="frGo">Add friend</button></div>' +
+    '<h3>Your friends</h3><div class="card" id="frList"><div class="empty">Loading…</div></div><div class="sheetbtns"><button class="btn" id="frDone">Done</button></div>',
+    () => {
+      $('frDone').onclick = () => { closeSheet(); if ($('scr-board').classList.contains('on')) renderBoard(); };
+      $('frGo').onclick = () => addFriend($('frIn').value);
+      $('frIn').onkeydown = e => { if (e.key === 'Enter') addFriend($('frIn').value); };
+    });
+  try { paintFriends(await api('friends')); } catch (e) { $('frList').innerHTML = '<div class="empty">' + (navigator.onLine ? 'Couldn’t load friends. Try again.' : 'You need to be online for friends.') + '</div>'; }
+}
+function paintFriends(j) {
+  if (!$('frCode')) return;
+  const p = activeP(), link = location.origin + '/#f=' + j.code;
+  $('frCode').textContent = j.code;
+  $('frShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Race me on StackPulse', text: 'Add me on StackPulse so we can race on the leaderboard! My friend code is ' + j.code, url: link }); else { await navigator.clipboard.writeText(link); toast('Invite link copied'); } } catch (e) {} };
+  $('frCopy').onclick = async () => { try { await navigator.clipboard.writeText(j.code); toast('Code copied'); } catch (e) { toast('Your code is ' + j.code); } };
+  $('frList').innerHTML = j.friends.length ? j.friends.map(f => '<div class="prow">' + avatarHtml(f.avatar, 44) + '<span class="pn" style="cursor:default">' + esc(f.name) + '<small>Level ' + f.level + '</small></span><button class="btn small" data-rm="' + esc(f.code || '') + '" data-nm="' + esc(f.name) + '">Remove</button></div>').join('') : '<div class="empty">No friends yet. Send your code to a friend, or type theirs above.</div>';
+  $('frList').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+    if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; return; }
+    try { paintFriends(await api('friends/remove', { code: b.dataset.rm })); toast(b.dataset.nm + ' removed'); } catch (e) { toast('Couldn’t remove. Try again.'); }
+  });
+}
+async function addFriend(code) {
+  const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  if (c.length !== 6) { toast(FR_ERR.bad_code); return false; }
+  try { const j = await api('friends/add', { code: c }); paintFriends(j); if ($('frIn')) $('frIn').value = ''; toast('👋 ' + j.added + ' is now your friend!'); LS.set('stk_pending_friend', ''); return true; }
+  catch (e) { toast(FR_ERR[e.code] || (navigator.onLine ? 'Couldn’t add. Try again.' : 'You need to be online to add a friend')); return false; }
+}
+$('frAdd').onclick = () => friendsSheet();
+$('frMine').onclick = () => friendsSheet();
+
 /* ---------- leaderboard ---------- */
-let boardF = null, boardRange = LS.get('stk_brange', 'week');
+let boardF = null, boardRange = LS.get('stk_brange', 'week'), boardScope = LS.get('stk_bscope', 'all');
 async function renderBoard() {
   const f = boardF || (BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333');
   renderFormats($('bfmts'), f, id => { boardF = id; renderBoard(); });
   $('bfmts').querySelectorAll('.chip').forEach(b => { if (!BOARD_FORMATS.includes(b.dataset.f)) b.remove(); });
   $('brange').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === boardRange); b.onclick = () => { boardRange = b.dataset.v; LS.set('stk_brange', boardRange); renderBoard(); }; });
+  $('bscope').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === boardScope); b.onclick = () => { boardScope = b.dataset.v; LS.set('stk_bscope', boardScope); renderBoard(); }; });
+  const friends = boardScope === 'friends';
+  $('frbar').hidden = !friends;
   const L = $('blist');
+  if (friends && !activeP()) { L.innerHTML = '<div class="empty">Make a player, then add friends to race them here.</div>'; return; }
   if (!navigator.onLine) { L.innerHTML = '<div class="empty">You’re offline. The leaderboard shows when you’re back online. Your runs are saved and will be sent.</div>'; return; }
   L.innerHTML = '<div class="empty">Loading…</div>';
   try {
-    const j = await api('board?f=' + f + '&range=' + boardRange);
-    if (boardF && boardF !== f) return;
+    const j = await api('board?f=' + f + '&range=' + boardRange + (friends ? '&scope=friends' : ''));
+    if ((boardF && boardF !== f) || (boardScope === 'friends') !== friends) return;
     const row = r => '<div class="brow' + (r.me ? ' me' : '') + '"><div class="rk' + (r.rank <= 3 ? ' g' + r.rank : '') + '">' + (r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank) + '</div>' + avatarHtml(r.avatar, 40) + '<div class="nm"><b>' + esc(r.name) + '</b><small>Level ' + r.level + '</small></div><div class="tm">' + fmtMs(r.ms) + '</div></div>';
-    let h = j.rows.length ? j.rows.map(row).join('') : '<div class="empty">No ' + esc(fmtById(f).name) + ' times ' + (boardRange === 'week' ? 'this week' : '') + ' yet. Be the first!</div>';
+    let h = j.rows.length ? j.rows.map(row).join('') : '<div class="empty">No ' + esc(fmtById(f).name) + ' times ' + (boardRange === 'week' ? 'this week' : '') + ' yet' + (friends ? ' from you or your friends.' : '. Be the first!') + '</div>';
     if (j.mine && !j.rows.some(r => r.me)) { const p = activeP(); h += '<div class="bnote">…</div>' + row({ rank: j.mine.rank, me: true, name: p ? p.name : 'You', avatar: p ? p.avatar : defaultLook(), level: p && meCache(p.id) ? meCache(p.id).level : 1, ms: j.mine.ms }); }
-    h += '<div class="bnote">' + (boardRange === 'week' ? 'Best time this week. A new week starts Monday.' : 'Best time ever. ' + j.players + ' stacker' + (j.players === 1 ? '' : 's') + ' on this board.') + (activeP() ? '' : '<br><b>Make a player to join the board.</b>') + '</div>';
+    h += '<div class="bnote">' + (boardRange === 'week' ? 'Best time this week. A new week starts Monday.' : 'Best time ever.') + (friends ? ' You and ' + (j.players - 1) + ' friend' + (j.players === 2 ? '' : 's') + '.' : boardRange === 'all' ? ' ' + j.players + ' stacker' + (j.players === 1 ? '' : 's') + ' on this board.' : '') + (activeP() ? '' : '<br><b>Make a player to join the board.</b>') + '</div>';
     L.innerHTML = h;
   } catch (e) { L.innerHTML = '<div class="empty">Couldn’t load the leaderboard. Try again in a moment.</div>'; }
 }
@@ -266,6 +307,10 @@ function achList(ach, st) {
 (async () => {
   const m = /#p=([a-f0-9]{32}\.[a-f0-9]{32,64})/i.exec(location.hash);
   if (m) { history.replaceState(null, '', '/'); await importKey(m[1]); }
+  const fm = /#f=([A-Za-z0-9]{6})/.exec(location.hash);
+  if (fm) { history.replaceState(null, '', '/'); LS.set('stk_pending_friend', fm[1].toUpperCase()); }
+  const pend = LS.get('stk_pending_friend', '');
+  if (pend) { if (activeP()) friendsSheet(pend); else toast('Make a player first, then you can add your friend'); }
 })();
 setState('idle'); renderTimerInfo(); renderWho(); wake(); syncSoon(1500);
-window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies };
+window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies };
