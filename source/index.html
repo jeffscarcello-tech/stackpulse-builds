@@ -100,9 +100,68 @@ body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
 .item b{display:block;font-size:16px}
 .item small{color:var(--muted);font-size:13px}
 .verline{text-align:center;color:var(--muted);font-size:13px;margin:14px 0 6px}
+/* who is stacking */
+.who{display:flex;align-items:center;gap:8px;min-height:44px;padding:2px 12px 2px 4px;border-radius:24px;background:var(--card);border:2px solid var(--line);font-weight:800;font-size:15px;max-width:60vw}
+.who svg,.av svg{display:block}
+.who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .lv{font-size:11px;font-weight:900;background:var(--blue);border-radius:8px;padding:1px 6px}
+.av{width:40px;height:40px;border-radius:50%;background:linear-gradient(160deg,#3a2e86,#1d1650);overflow:hidden;flex:0 0 auto;display:flex;align-items:flex-end;justify-content:center}
+.av.big{width:110px;height:110px}
+.nudge{display:block;width:100%;min-height:44px;margin:2px 0 4px;border-radius:14px;background:#2a1d0b;border:2px solid #6b4b12;color:var(--yellow);font-weight:800;font-size:14px;padding:6px 10px}
+.nudge[hidden]{display:none}
+/* board */
+.seg.wide{margin:2px 0 10px}
+.seg.wide button{flex:1}
+.brow{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 8px;border-radius:14px}
+.brow:nth-child(odd){background:#140f33}
+.brow.me{background:#1b2c5a;border:2px solid var(--blue)}
+.brow .rk{width:34px;text-align:center;font-weight:900;font-size:18px;color:var(--muted)}
+.brow .rk.g1{color:var(--yellow)} .brow .rk.g2{color:#d8dbe8} .brow .rk.g3{color:#e09a5b}
+.brow .nm{flex:1;min-width:0}
+.brow .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.brow .nm small{color:var(--muted);font-size:12px}
+.brow .tm{font-weight:900;font-size:19px;font-variant-numeric:tabular-nums}
+.bnote{color:var(--muted);font-size:13px;text-align:center;margin:10px 0}
+/* trophies */
+.hero{display:flex;gap:14px;align-items:center}
+.hero h2{margin:0}
+.xpbar{height:14px;border-radius:7px;background:var(--card2);overflow:hidden;margin:8px 0 4px}
+.xpbar i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--yellow))}
+.ach{display:flex;gap:12px;align-items:center;padding:10px 4px;border-bottom:1px solid var(--line)}
+.ach:last-child{border-bottom:0}
+.ach .ai{font-size:26px;width:40px;height:40px;border-radius:12px;background:var(--card2);display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.ach.lock .ai{filter:grayscale(1);opacity:.5}
+.ach .at{flex:1;min-width:0}
+.ach .at b{display:block}
+.ach .at small{color:var(--muted);font-size:13px}
+.ach .px{font-size:12px;font-weight:900;color:var(--yellow);white-space:nowrap}
+.prog{height:6px;border-radius:3px;background:var(--card2);margin-top:5px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--blue)}
+/* players sheet + editor */
+.prow{display:flex;align-items:center;gap:10px;min-height:60px;border-bottom:1px solid var(--line)}
+.prow .pn{flex:1;text-align:left;display:flex;align-items:center;gap:10px;min-height:56px;font-weight:800}
+.prow .pn small{display:block;color:var(--muted);font-weight:600;font-size:12px}
+.prow.on .pn{color:var(--cyan)}
+.ed-prev{display:flex;justify-content:center;margin:4px 0 8px}
+.ed-row{margin:10px 0}
+.ed-row>b{display:block;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
+.opts{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
+.opts::-webkit-scrollbar{display:none}
+.opt{flex:0 0 auto;min-height:44px;min-width:44px;padding:0 12px;border-radius:12px;background:var(--card2);border:2px solid var(--line);font-weight:700;font-size:14px;position:relative}
+.opt.sw{padding:0;width:44px}
+.opt.on{border-color:var(--cyan);box-shadow:0 0 0 2px var(--cyan) inset}
+.opt.lk{opacity:.55}
+.opt.lk::after{content:'🔒';position:absolute;right:-4px;top:-6px;font-size:13px}
+input.txt{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:17px;padding:0 12px}
+/* earned pop-up */
+#pop{position:fixed;left:50%;top:calc(14px + var(--safeT));transform:translate(-50%,-160%);z-index:90;background:linear-gradient(135deg,#ffd23f,#ff9f1c);color:#2a1600;border-radius:18px;padding:10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px #0009;transition:transform .35s cubic-bezier(.2,1.4,.4,1);max-width:92vw}
+#pop.on{transform:translate(-50%,0)}
+#pop .pi{font-size:30px}
+#pop b{display:block;font-size:16px}
+#pop small{font-size:13px;font-weight:700}
 /* tabs */
 .tabs{display:flex;background:#100b2b;border-top:2px solid var(--line);padding-bottom:var(--safeB)}
-.tabs button{flex:1;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:12px;font-weight:800;color:var(--muted)}
+.tabs button{flex:1;min-width:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:800;color:var(--muted)}
 .tabs button i{font-style:normal;font-size:22px}
 .tabs button.on{color:#fff}
 /* update banner, toast, sheet */
@@ -132,15 +191,17 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   #time{font-size:min(24vh,110px)}
   .chip{min-height:40px;padding:0 12px;font-size:15px}
   .tabs button{min-height:46px}
+  #nudge{display:none}
 }
 </style>
 </head>
 <body>
 <div class="app">
-  <header class="top"><div class="logo">Stack<b>Pulse</b></div><div class="sp"></div><div class="ver" id="topVer">v__LABEL__</div></header>
+  <header class="top"><div class="logo">Stack<b>Pulse</b></div><div class="sp"></div><button class="who" id="who"></button></header>
 
   <section class="screen on" id="scr-timer">
     <div class="fmts" id="fmts"></div>
+    <button class="nudge" id="nudge" hidden></button>
     <div class="stage">
       <div id="status">Put both hands on the pads</div>
       <div id="time">0.000</div>
@@ -159,6 +220,17 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
       <div class="pad" id="padL" data-side="L"><svg viewBox="0 0 64 64"><path d="M22 58c-6-4-12-14-14-22-1-3 2-5 4-3l6 7V12c0-3 4-3 4 0v18-22c0-3 4-3 4 0v22-24c0-3 4-3 4 0v24-20c0-3 4-3 4 0v28c3-5 6-9 9-8 2 1 2 3 1 5-3 6-6 13-10 19-3 4-7 6-12 4z" fill="currentColor"/></svg>Left hand</div>
       <div class="pad" id="padR" data-side="R"><svg viewBox="0 0 64 64" style="transform:scaleX(-1)"><path d="M22 58c-6-4-12-14-14-22-1-3 2-5 4-3l6 7V12c0-3 4-3 4 0v18-22c0-3 4-3 4 0v22-24c0-3 4-3 4 0v24-20c0-3 4-3 4 0v28c3-5 6-9 9-8 2 1 2 3 1 5-3 6-6 13-10 19-3 4-7 6-12 4z" fill="currentColor"/></svg>Right hand</div>
     </div>
+  </section>
+
+  <section class="screen" id="scr-board">
+    <h2>Leaderboard</h2>
+    <div class="fmts" id="bfmts"></div>
+    <div class="seg wide" id="brange"><button data-v="week">This week</button><button data-v="all">All time</button></div>
+    <div id="blist"></div>
+  </section>
+
+  <section class="screen" id="scr-trophies">
+    <div id="trophies"></div>
   </section>
 
   <section class="screen" id="scr-times">
@@ -180,7 +252,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
     </div>
     <h3>Your data</h3>
     <div class="card">
-      <button class="item" id="bakBtn"><span class="ic">💾</span><span><b>Save a backup file</b><small>All your times, kept on this phone until you save one</small></span></button>
+      <button class="item" id="plBtn"><span class="ic">👥</span><span><b>Players</b><small>Switch, add, or move a player to another phone</small></span></button>
+      <button class="item" id="bakBtn"><span class="ic">💾</span><span><b>Save a backup file</b><small>Times and player keys from this phone</small></span></button>
       <button class="item" id="resBtn"><span class="ic">📂</span><span><b>Restore from a backup file</b><small>Adds the times from a file you saved</small></span></button>
       <div class="set"><div class="l"><small id="storeLine"></small></div></div>
     </div>
@@ -195,6 +268,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
 
   <nav class="tabs" id="tabs">
     <button data-s="timer" class="on"><i>⏱</i>Timer</button>
+    <button data-s="board"><i>🏆</i>Board</button>
+    <button data-s="trophies"><i>🎖</i>Trophies</button>
     <button data-s="times"><i>📋</i>Times</button>
     <button data-s="settings"><i>⚙️</i>Settings</button>
   </nav>
@@ -202,7 +277,10 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
 <div id="cover"></div>
 <div id="upd"><span>A new version is ready</span><button id="updBtn">Update now</button></div>
 <div id="toast"></div>
+<div id="pop"></div>
 <div id="sheet"><div id="sheetBox"></div></div>
+<script>/*__INCLUDE avatar.js__*/</script>
+<script>/*__INCLUDE workers/meta.js__*/</script>
 <script>
 'use strict';
 const APP_BUILD = '__BUILD__', APP_LABEL = '__LABEL__';
@@ -214,21 +292,14 @@ function openSheet(html, after) { $('sheetBox').innerHTML = html; $('sheet').cla
 function closeSheet() { $('sheet').classList.remove('on'); }
 $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
 
-/* ---------- formats ----------
-   id is permanent (saved times point to it). min = fastest time we believe is a real run (ms); faster is flagged. */
-const FORMATS = [
-  { id: '333', name: '3-3-3', cups: '9 cups', min: 1000 },
-  { id: '363', name: '3-6-3', cups: '12 cups', min: 1400 },
-  { id: 'cyc', name: 'Cycle', cups: '12 cups', min: 4000 },
-  { id: 'free', name: 'Practice', cups: 'any', min: 0 }
-];
+/* ---------- formats (FORMATS comes from meta.js, shared with the server) ---------- */
 const fmtById = id => FORMATS.find(f => f.id === id) || FORMATS[0];
 
 /* ---------- settings ---------- */
 const S = Object.assign({ fmt: '333', stop: 'tap', hold: 550, auto: 0, sound: 1, wake: 1 }, LS.get('stk_set', {}));
 const saveS = () => LS.set('stk_set', S);
 
-/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool) } */
+/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool), p (player id, '' = guest), up (sent to the server) } */
 let TIMES = LS.get('stk_times', []);
 const saveTimes = () => LS.set('stk_times', TIMES);
 const total = r => r.dnf ? Infinity : r.ms + (r.pen || 0);
@@ -241,7 +312,9 @@ function fmtMs(ms, dec) {
   const m = Math.floor(s / 60), r = s - m * 60;
   return m + ':' + (r < 10 ? '0' : '') + r.toFixed(dec);
 }
-const timesFor = f => TIMES.filter(r => r.f === f);
+let ACTIVE = LS.get('stk_active', '') || '';
+const mine = () => TIMES.filter(r => (r.p || '') === ACTIVE);
+const timesFor = f => TIMES.filter(r => r.f === f && (r.p || '') === ACTIVE);
 function bestOf(list) { let b = null; for (const r of list) if (!r.dnf && (!b || total(r) < total(b))) b = r; return b; }
 /* average of 5: drop the fastest and slowest of the last 5, average the middle 3 (one DNF counts as slowest; two make it DNF) */
 function ao5(list) {
@@ -321,7 +394,7 @@ function stop(at) {
   beep(1320, 0.18, 0.3);
   const f = fmtById(S.fmt);
   const prev = bestOf(timesFor(f.id));
-  const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), f: f.id, ms, at: Date.now(), pen: 0, dnf: false };
+  const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), f: f.id, ms, at: Date.now(), pen: 0, dnf: false, p: ACTIVE, up: 0 };
   if (f.min && ms < f.min) rec.fast = true;
   TIMES.push(rec); saveTimes(); T.last = rec;
   T.doneLifted = !bothDown();
@@ -334,6 +407,7 @@ function stop(at) {
 function reset() {
   clearTimeout(T.holdTimer); cancelAnimationFrame(T.raf);
   T.last = null; $('time').textContent = fmtMs(0);
+  if (typeof syncSoon === 'function') syncSoon();
   $('pb').textContent = '⭐ New personal best!';
   setState('idle');
   if (bothDown()) padsChanged();
@@ -376,7 +450,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { dow
 $('resetBtn').onclick = reset;
 $('penBtn').onclick = () => { if (!T.last) return; T.last.pen = T.last.pen ? 0 : 2000; T.last.dnf = false; saveTimes(); showLast(); };
 $('dnfBtn').onclick = () => { if (!T.last) return; T.last.dnf = !T.last.dnf; T.last.pen = 0; saveTimes(); showLast(); };
-$('delBtn').onclick = () => { if (!T.last) return; TIMES = TIMES.filter(r => r !== T.last); saveTimes(); T.last = null; toast('Time removed'); reset(); renderTimerInfo(); };
+$('delBtn').onclick = () => { if (!T.last) return; if (T.last.up) { toast('Already sent to the board'); return; } TIMES = TIMES.filter(r => r !== T.last); saveTimes(); T.last = null; toast('Time removed'); reset(); renderTimerInfo(); };
 function showLast() {
   const r = T.last;
   $('time').textContent = r.dnf ? 'DNF' : fmtMs(total(r)) + (r.pen ? '+' : '');
@@ -415,7 +489,7 @@ function renderTimes() {
   }).join('');
   $('tlist').querySelectorAll('.x').forEach(btn => btn.onclick = () => {
     const r = TIMES.find(x => x.id === btn.dataset.id); if (!r) return;
-    openSheet('<h2>Remove this time?</h2><p class="muted">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + ' · ' + esc(fmtById(r.f).name) + ' · ' + new Date(r.at).toLocaleString() + '</p><div class="sheetbtns"><button class="btn" id="shNo">Keep</button><button class="btn main" id="shYes">Remove</button></div>',
+    openSheet('<h2>Remove this time?</h2>' + (r.up ? '<p class="muted">It stays on the leaderboard and in your trophies; this only removes it from this list.</p>' : '') + '<p class="muted">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + ' · ' + esc(fmtById(r.f).name) + ' · ' + new Date(r.at).toLocaleString() + '</p><div class="sheetbtns"><button class="btn" id="shNo">Keep</button><button class="btn main" id="shYes">Remove</button></div>',
       () => { $('shNo').onclick = closeSheet; $('shYes').onclick = () => { TIMES = TIMES.filter(x => x !== r); if (T.last === r) T.last = null; saveTimes(); closeSheet(); renderTimes(); renderTimerInfo(); toast('Time removed'); }; });
   });
 }
@@ -431,10 +505,10 @@ bindSeg('setStop', 'stop'); bindSeg('setHold', 'hold', true); bindSeg('setAuto',
 function storeLine() {
   let n = 0; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) {}
   const bk = LS.get('stk_backup_at', 0);
-  $('storeLine').textContent = TIMES.length + ' times saved on this phone (' + (n * 2 / 1024).toFixed(1) + ' KB used). ' + (bk ? 'Last backup ' + new Date(bk).toLocaleDateString() + '.' : 'No backup saved yet.');
+  $('storeLine').textContent = mine().length + ' times saved on this phone (' + (n * 2 / 1024).toFixed(1) + ' KB used). ' + (bk ? 'Last backup ' + new Date(bk).toLocaleDateString() + '.' : 'No backup saved yet.');
 }
 $('bakBtn').onclick = () => {
-  const data = JSON.stringify({ app: 'stackpulse', v: 1, build: APP_BUILD, saved: new Date().toISOString(), settings: S, times: TIMES });
+  const data = JSON.stringify({ app: 'stackpulse', v: 1, build: APP_BUILD, saved: new Date().toISOString(), settings: S, times: TIMES, players: PLAYERS });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
   a.download = 'stackpulse-backup-' + new Date().toISOString().slice(0, 10) + '.json';
@@ -448,9 +522,11 @@ $('resFile').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (d.app !== 'stackpulse' || !Array.isArray(d.times)) throw 0;
     const have = new Set(TIMES.map(r => r.id)); let added = 0;
-    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast }); added++; }
+    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast, p: String(r.p || ''), up: r.up ? 1 : 0 }); added++; }
+    if (Array.isArray(d.players)) for (const pl of d.players) if (pl && /^[a-f0-9]{32}\.[a-f0-9]{32,64}$/.test(pl.key || '') && !PLAYERS.some(x => x.key === pl.key)) { PLAYERS.push({ key: pl.key, id: pl.key.slice(0, 32), name: String(pl.name || 'Player').slice(0, 16), avatar: pl.avatar || defaultLook(), backedUp: 1 }); added++; }
+    savePlayers(); renderWho();
     TIMES.sort((a, b) => a.at - b.at); saveTimes(); renderTimerInfo(); storeLine();
-    toast(added ? 'Restored ' + added + ' time' + (added === 1 ? '' : 's') : 'Nothing new in that file');
+    toast(added ? 'Restored ' + added + ' item' + (added === 1 ? '' : 's') : 'Nothing new in that file');
   } catch (err) { toast('That is not a StackPulse backup file'); }
 };
 
@@ -460,6 +536,8 @@ function go(s) {
   document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.id === 'scr-' + s));
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
   if (s === 'times') renderTimes();
+  if (s === 'board') renderBoard();
+  if (s === 'trophies') renderTrophies();
   if (s === 'settings') storeLine();
   wake();
 }
@@ -529,7 +607,7 @@ function reportInfo() {
     'Screen: ' + screen.width + 'x' + screen.height + ', window ' + innerWidth + 'x' + innerHeight,
     'Page: ' + (scr ? scr.id.replace('scr-', '') : '?'),
     'Online: ' + (navigator.onLine === false ? 'no' : 'yes'),
-    'Times on this phone: ' + TIMES.length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state,
+    'Times on this phone: ' + TIMES.length + ' · Players: ' + PLAYERS.length + (ACTIVE ? '' : ' (guest)') + ' · Waiting to send: ' + TIMES.filter(r => r.p && !r.up).length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state,
     'Time: ' + new Date().toString(),
     'Browser: ' + ua
   ].join('\n');
@@ -551,9 +629,7 @@ function reportSheet() {
 }
 $('repBtn').onclick = reportSheet;
 
-/* ---------- boot ---------- */
-setState('idle'); renderTimerInfo(); wake();
-window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, reportInfo, reportUrl, reportSheet, go, FORMATS };
 </script>
+<script>/*__INCLUDE players.js__*/</script>
 </body>
 </html>

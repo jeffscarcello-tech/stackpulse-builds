@@ -49,4 +49,41 @@ assert.match(await (await loader.fetch(new Request('https://x/admin', { method: 
 // wrong app refused
 const fd2 = new FormData(); fd2.append('pw', 'right'); fd2.append('f', new Blob([JSON.stringify({ app: 'other', html: 'x', build: 'b' })]), 'a.json');
 assert.match(await (await loader.fetch(new Request('https://x/admin', { method: 'POST', body: fd2, headers: { 'CF-Connecting-IP': '5.6.7.9' } }), env)).text(), /not a StackPulse/);
+// ---------- players, runs, boards, achievements ----------
+const { ACH, UNLOCKS } = await import('../workers/meta.js');
+assert.equal(new Set(ACH.map(a => a.id)).size, ACH.length, 'achievement ids unique');
+for (const u of UNLOCKS) assert.ok(ACH.some(a => a.id === u.ach), 'unlock points to a real achievement: ' + u.ach);
+const call = async (path, o = {}) => { const r = await loader.fetch(new Request('https://x/api/' + path, { method: o.body ? 'POST' : 'GET', body: o.body ? JSON.stringify(o.body) : undefined, headers: Object.assign({ 'CF-Connecting-IP': o.ip || '9.9.9.9' }, o.key ? { 'X-Player': o.key } : {}) }), env); return { status: r.status, j: await r.json() }; };
+const look = { body: 'girl', skin: 2, hairStyle: 'long', hairColor: 2, eyes: 0, glasses: 'none', height: 'average', top: 'hoodie', topColor: 0, bottom: 'pants', pants: 0, acc: 'none', accColor: 1, freckles: false, num: 7 };
+let x = await call('player/new', { body: { name: 'Bad Fuck3r', avatar: look } }); assert.equal(x.j.error, 'name_rude');
+x = await call('player/new', { body: { name: 'A', avatar: look } }); assert.equal(x.j.error, 'name_length');
+x = await call('player/new', { body: { name: 'Emma', avatar: Object.assign({}, look, { hairColor: 9 }) } }); assert.equal(x.status, 403); assert.equal(x.j.error, 'locked');
+x = await call('player/new', { body: { name: 'Emma', avatar: look } }); assert.equal(x.status, 200); const emma = x.j.key; assert.match(emma, /^[a-f0-9]{32}\.[a-f0-9]{64}$/);
+x = await call('me', { key: emma.slice(0, 33) + '0'.repeat(64) }); assert.equal(x.status, 401, 'wrong secret refused');
+x = await call('me', { key: emma }); assert.equal(x.j.player.name, 'Emma'); assert.equal(x.j.player.xp, 0);
+const run = (rid, f, ms, day, extra) => Object.assign({ rid, f, ms, day, at: Date.now(), pen: 0, dnf: false, hr: 12 }, extra || {});
+x = await call('runs', { key: emma, body: { runs: [run('aaaa1', '333', 4200, '2026-12-10')] } });
+assert.ok(x.j.earned.includes('first_run') && x.j.earned.includes('fmt_333') && x.j.earned.includes('s333_5'), 'first run earns ' + x.j.earned);
+const xp1 = x.j.player.xp; assert.ok(xp1 > 0);
+x = await call('runs', { key: emma, body: { runs: [run('aaaa1', '333', 4200, '2026-12-10')] } }); assert.ok(x.j.runs[0].dup, 'same run twice is ignored'); assert.equal(x.j.player.xp, xp1); assert.equal(x.j.earned.length, 0);
+x = await call('runs', { key: emma, body: { runs: [run('aaaa2', '333', 500, '2026-12-10')] } }); assert.equal(x.j.runs[0].counted, false, 'too fast is not counted on boards');
+x = await call('runs', { key: emma, body: { runs: [run('aaaa3', '333', 3900, '2026-12-11'), run('aaaa4', '333', 3800, '2026-12-12')] } });
+assert.ok(x.j.runs[1].pb); assert.equal(x.j.player.st.streak, 3); assert.equal(x.j.player.st.best['333'], 3800); assert.equal(x.j.player.st.pbs, 2);
+assert.ok(x.j.earned.includes('streak_3'), 'streak_3 earned');
+x = await call('runs', { key: emma, body: { runs: [run('aaaa5', '333', 3700, '2026-12-14')] } }); assert.equal(x.j.player.st.streak, 1, 'missed a day resets the streak'); assert.equal(x.j.player.st.bestStreak, 3);
+x = await call('runs', { key: emma, body: { runs: [run('aaaa6', '333', 3000, '2026-12-14', { pen: 2000 })] } }); assert.equal(x.j.player.st.best['333'], 3700, '+2 counts in the time'); assert.equal(x.j.player.st.clean, 0);
+// unlock now allowed (streak_3 -> blue hair), still locked one refused
+x = await call('player/update', { key: emma, body: { avatar: Object.assign({}, look, { hairColor: 11 }) } }); assert.equal(x.status, 200);
+x = await call('player/update', { key: emma, body: { avatar: Object.assign({}, look, { acc: 'cap' }) } }); assert.equal(x.status, 403);
+// second player, boards
+x = await call('player/new', { body: { name: 'Max', avatar: look } }); const max = x.j.key;
+await call('runs', { key: max, body: { runs: [run('bbbb1', '333', 2500, '2026-12-14'), run('bbbb2', '363', 5000, '2026-12-14')] } });
+x = await call('board?f=333&range=all', { key: emma }); assert.equal(x.j.rows.length, 2); assert.equal(x.j.rows[0].name, 'Max'); assert.equal(x.j.rows[1].me, true); assert.equal(x.j.mine.rank, 2);
+x = await call('board?f=333&range=week'); assert.equal(x.j.rows[0].ms, 2500); assert.ok(x.j.resets > Date.now());
+x = await call('board?f=363&range=all', { key: emma }); assert.equal(x.j.rows.length, 1); assert.equal(x.j.mine, null);
+x = await call('board?f=free'); assert.equal(x.status, 400);
+x = await call('me', { key: max }); assert.equal(x.j.player.st.rank['333'], 1); assert.ok(x.j.player.ach.rank1, 'rank1 earned');
+// rate limit on new players
+let last; for (let i = 0; i < 8; i++) last = await call('player/new', { ip: '7.7.7.7', body: { name: 'Kid' + i, avatar: look } });
+assert.equal(last.status, 429);
 console.log('server tests: all passed');

@@ -1,0 +1,11 @@
+# StackPulse tests
+
+Build first: `python3 source/build.py`.
+
+## Server (Node 22, no browser)
+- `server.test.mjs`: updater install, loader routes (ETag/304, no framing), health, webhook signature, admin password + lockout + wrong-app refusal; players (rude/short names refused, locked avatar refused, wrong secret refused), runs (trophies earned once, duplicate run ignored, too-fast run kept off boards, streak counts and resets, +2 counted), unlocks allowed once earned, weekly and all-time boards with my rank, new-player rate limit; achievement ids unique and every unlock points to a real achievement.
+
+## Browser (Playwright + Chromium)
+Start the local site: `node source/tests/devserver.mjs` (http://127.0.0.1:8787, loader + SQLite stand-in for D1). Set `CHROME` to a Chromium binary if Playwright's own isn't installed.
+- `browser/timer.py`: two-hand pads (one hand idle, hold → ready → lift starts), tap anywhere stops, time accuracy, needs Reset, +2/DNF/delete, false start, taps in first 0.15 s ignored, too-fast flag, Space key, stop-with-both-pads + auto reset (must lift first), formats, times list, reload keeps data, report email, tap sizes. 390, 1280 and 844x390 (sideways).
+- `browser/players.py`: guest nudge, avatar editor (locked items explain how to unlock), rude name refused, first player takes over guest times, runs sent, trophy pop-up, leaderboard (week/all time, my row), trophies screen, key backup nudge, move player by link and by pasted code, switch guest/back, rename, remove from this phone with warning. 390 and 1280.

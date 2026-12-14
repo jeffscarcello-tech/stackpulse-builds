@@ -1,9 +1,15 @@
-// StackPulse site Worker (loader) — serves the app installed in D1 by stackpulse-updater.
+// StackPulse site Worker (loader) — serves the app installed in D1 by stackpulse-updater,
+// plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
+import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l1';                 // loader version (shown in /api/health)
+const LOADER = 'l2';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
+const NEW_PLAYERS_PER_HOUR = 6;      // new players one network address may make per hour
+const NEW_PLAYERS_PER_DAY = 20;      // ... and per day
+const RUNS_PER_DAY = 1500;           // most runs one player can send in a day
+const BOARD_SIZE = 50;               // rows on each leaderboard
 // -------------------------------
 
 let appCache = null, appChecked = 0;
@@ -31,12 +37,169 @@ const b64bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const NOFRAME = { 'X-Frame-Options': 'DENY', 'Content-Security-Policy': "frame-ancestors 'none'" };
 const res = (body, type, extra) => new Response(body, { headers: Object.assign({ 'Content-Type': type, 'Cache-Control': 'no-cache' }, extra || {}) });
 
+/* ---------- players, runs, boards ---------- */
+let tablesReady = false;
+async function tables(db) {
+  if (tablesReady) return;
+  await db.batch([
+    db.prepare('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, sh TEXT NOT NULL, name TEXT NOT NULL, avatar TEXT NOT NULL, xp INTEGER NOT NULL DEFAULT 0, st TEXT NOT NULL, ach TEXT NOT NULL, hidden INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, seen INTEGER NOT NULL)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS runs (pid TEXT NOT NULL, rid TEXT NOT NULL, f TEXT NOT NULL, ms INTEGER NOT NULL, pen INTEGER NOT NULL, dnf INTEGER NOT NULL, ok INTEGER NOT NULL, at INTEGER NOT NULL, sat INTEGER NOT NULL, day TEXT NOT NULL, PRIMARY KEY (pid, rid))'),
+    db.prepare('CREATE INDEX IF NOT EXISTS runs_week ON runs (f, ok, sat)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS bests (pid TEXT NOT NULL, f TEXT NOT NULL, ms INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pid, f))'),
+    db.prepare('CREATE INDEX IF NOT EXISTS bests_f ON bests (f, ms)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS ratelimit (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)')
+  ]);
+  tablesReady = true;
+}
+const hex = n => [...crypto.getRandomValues(new Uint8Array(n))].map(b => b.toString(16).padStart(2, '0')).join('');
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('stackpulse:' + t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+async function hit(db, k, max, ms) {   // true when over the limit
+  const now = Date.now(), r = await db.prepare('SELECT n, until FROM ratelimit WHERE k = ?1').bind(k).first();
+  if (!r || r.until < now) { await db.prepare('INSERT OR REPLACE INTO ratelimit (k, n, until) VALUES (?1, 1, ?2)').bind(k, now + ms).run(); return false; }
+  if (r.n >= max) return true;
+  await db.prepare('UPDATE ratelimit SET n = n + 1 WHERE k = ?1').bind(k).run(); return false;
+}
+/* names: short, plain, and nothing rude (children use this) */
+const BAD = ['fuck', 'shit', 'bitch', 'cunt', 'dick', 'cock', 'pussy', 'penis', 'vagina', 'sex', 'porn', 'nigg', 'fag', 'slut', 'whore', 'rape', 'nazi', 'hitler', 'kill', 'die', 'butt', 'poop', 'pee', 'damn', 'hell', 'crap', 'bastard', 'asshole', 'arse', 'retard', 'kys', 'boob', 'tits', 'anal', 'cum', 'wank', 'twat', 'piss'];
+function cleanName(v) {
+  const n = String(v || '').replace(/[\u0000-\u001f<>"\x60\\]/g, '').replace(/\s+/g, ' ').trim();
+  if (n.length < 2 || n.length > 16) return { err: 'name_length' };
+  if (!/^[\p{L}\p{N} ._'-]+$/u.test(n)) return { err: 'name_chars' };
+  const flat = n.toLowerCase().replace(/0/g, 'o').replace(/1|!/g, 'i').replace(/3/g, 'e').replace(/4|@/g, 'a').replace(/5|\$/g, 's').replace(/7/g, 't').replace(/[^a-z]/g, '');
+  if (BAD.some(w => w.length > 3 ? flat.includes(w) : new RegExp('(^|[^a-z])' + w + '([^a-z]|$)').test(n.toLowerCase()))) return { err: 'name_rude' };
+  return { name: n };
+}
+const LOOK_KEYS = { body: ['girl', 'boy'], skin: 8, hairStyle: 'str', hairColor: 15, eyes: 6, glasses: 'str', height: ['short', 'average', 'tall'], top: 'str', topColor: 14, bottom: 'str', pants: 10, acc: 'str', accColor: 14, freckles: 'bool', num: 100 };
+function cleanLook(l) {
+  if (!l || typeof l !== 'object') return null;
+  const o = {};
+  for (const [k, t] of Object.entries(LOOK_KEYS)) {
+    const v = l[k];
+    if (Array.isArray(t)) { if (!t.includes(v)) return null; o[k] = v; }
+    else if (t === 'str') { if (typeof v !== 'string' || !/^[a-z]{2,12}$/.test(v)) return null; o[k] = v; }
+    else if (t === 'bool') o[k] = !!v;
+    else { if (!Number.isInteger(v) || v < 0 || v >= t) return null; o[k] = v; }
+  }
+  return o;
+}
+const KEY_RE = /^([a-f0-9]{32})\.([a-f0-9]{32,64})$/;
+async function auth(request, db) {
+  const m = KEY_RE.exec(request.headers.get('X-Player') || '');
+  if (!m) return null;
+  await tables(db);
+  const p = await db.prepare('SELECT * FROM players WHERE id = ?1').bind(m[1]).first();
+  if (!p || p.sh !== await sha(m[2])) return null;
+  return p;
+}
+function pub(p) {
+  const st = JSON.parse(p.st), ach = JSON.parse(p.ach), lv = levelFor(p.xp);
+  return { id: p.id, name: p.name, avatar: JSON.parse(p.avatar), xp: p.xp, level: lv.level, into: lv.into, need: lv.need, st, ach };
+}
+const blankStats = () => ({ runs: 0, days: 0, streak: 0, bestStreak: 0, lastDay: null, today: 0, pbs: 0, clean: 0, bestClean: 0, best: {}, fmts: {}, ao5: {}, rank: {}, hr: null });
+const dayBefore = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
+const fmtOf = id => FORMATS.find(f => f.id === id);
+async function body(request) { try { const t = await request.text(); if (t.length > 200000) return null; return JSON.parse(t); } catch (e) { return null; } }
+
+async function newPlayer(request, env) {
+  const db = env.DB; await tables(db);
+  const b = await body(request); if (!b) return json({ error: 'bad_request' }, 400);
+  const nm = cleanName(b.name); if (nm.err) return json({ error: nm.err }, 400);
+  const look = cleanLook(b.avatar); if (!look) return json({ error: 'bad_avatar' }, 400);
+  if (lookLockedBy(look, {})) return json({ error: 'locked', ach: lookLockedBy(look, {}) }, 403);
+  const ip = request.headers.get('CF-Connecting-IP') || 'x';
+  if (await hit(db, 'np1:' + ip, NEW_PLAYERS_PER_HOUR, 3600000) || await hit(db, 'np24:' + ip, NEW_PLAYERS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
+  const id = hex(16), secret = hex(32), now = Date.now();
+  await db.prepare('INSERT INTO players (id, sh, name, avatar, xp, st, ach, created, seen) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?7)').bind(id, await sha(secret), nm.name, JSON.stringify(look), JSON.stringify(blankStats()), '{}', now).run();
+  const p = await db.prepare('SELECT * FROM players WHERE id = ?1').bind(id).first();
+  return json({ key: id + '.' + secret, player: pub(p) });
+}
+async function updatePlayer(request, env) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  const b = await body(request); if (!b) return json({ error: 'bad_request' }, 400);
+  let name = p.name, look = JSON.parse(p.avatar);
+  if (b.name != null) { const nm = cleanName(b.name); if (nm.err) return json({ error: nm.err }, 400); name = nm.name; }
+  if (b.avatar != null) { look = cleanLook(b.avatar); if (!look) return json({ error: 'bad_avatar' }, 400); const lk = lookLockedBy(look, JSON.parse(p.ach)); if (lk) return json({ error: 'locked', ach: lk }, 403); }
+  await db.prepare('UPDATE players SET name = ?2, avatar = ?3, seen = ?4 WHERE id = ?1').bind(p.id, name, JSON.stringify(look), Date.now()).run();
+  return json({ player: pub(await db.prepare('SELECT * FROM players WHERE id = ?1').bind(p.id).first()) });
+}
+/* The app sends finished runs (one or a batch, oldest first). The server checks each, updates stats/XP/bests, and decides achievements. */
+async function postRuns(request, env) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  const b = await body(request); if (!b || !Array.isArray(b.runs) || b.runs.length > 50) return json({ error: 'bad_request' }, 400);
+  if (await hit(db, 'runs:' + p.id, RUNS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
+  const st = Object.assign(blankStats(), JSON.parse(p.st)), ach = JSON.parse(p.ach);
+  let xp = p.xp; const now = Date.now(), out = [], earned = [];
+  for (const r of b.runs) {
+    const f = fmtOf(r && r.f);
+    const rid = String(r && r.rid || '');
+    if (!f || !/^[a-z0-9]{4,24}$/.test(rid) || !Number.isInteger(r.ms) || r.ms < 0 || r.ms > MAX_RUN_MS || !/^\d{4}-\d{2}-\d{2}$/.test(r.day || '')) { out.push({ rid, ok: false, why: 'bad' }); continue; }
+    const pen = r.pen ? 2000 : 0, dnf = r.dnf ? 1 : 0, ok = f.id !== 'free' && !dnf && r.ms >= f.min ? 1 : 0;
+    const at = Math.min(Number(r.at) || now, now + 86400000);
+    const ins = await db.prepare('INSERT OR IGNORE INTO runs (pid, rid, f, ms, pen, dnf, ok, at, sat, day) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)').bind(p.id, rid, f.id, r.ms, pen, dnf, ok, at, now, r.day).run();
+    if (!ins.meta || !ins.meta.changes) { out.push({ rid, ok: true, dup: true }); continue; }
+    st.runs++; st.fmts[f.id] = (st.fmts[f.id] || 0) + 1; xp += XP_RUN;
+    if (pen || dnf) st.clean = 0; else { st.clean++; xp += XP_CLEAN; }
+    st.bestClean = Math.max(st.bestClean, st.clean);
+    const dn = await db.prepare('SELECT COUNT(*) AS n FROM runs WHERE pid = ?1 AND day = ?2').bind(p.id, r.day).first();
+    if (dn && dn.n === 1) { st.days++; xp += XP_DAY; }
+    if (!st.lastDay || r.day > st.lastDay) { st.streak = st.lastDay && dayBefore(r.day) === st.lastDay ? st.streak + 1 : 1; st.lastDay = r.day; st.today = 0; }
+    if (r.day === st.lastDay) st.today++;
+    st.bestStreak = Math.max(st.bestStreak, st.streak);
+    st.hr = Number.isInteger(r.hr) && r.hr >= 0 && r.hr < 24 ? r.hr : null;
+    let pb = false;
+    if (ok && BOARD_FORMATS.includes(f.id)) {
+      const tot = r.ms + pen;
+      if (st.best[f.id] == null || tot < st.best[f.id]) {
+        if (st.best[f.id] != null) { st.pbs++; xp += XP_PB; }
+        pb = true; st.best[f.id] = tot;
+        await db.prepare('INSERT OR REPLACE INTO bests (pid, f, ms, at) VALUES (?1, ?2, ?3, ?4)').bind(p.id, f.id, tot, now).run();
+        const rk = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players q ON q.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND q.hidden = 0').bind(f.id, tot).first();
+        const rank = (rk ? rk.n : 0) + 1; st.rank[f.id] = st.rank[f.id] ? Math.min(st.rank[f.id], rank) : rank;
+      }
+      const last = (await db.prepare('SELECT ms, pen, dnf FROM runs WHERE pid = ?1 AND f = ?2 AND (ok = 1 OR dnf = 1) ORDER BY at DESC LIMIT 5').bind(p.id, f.id).all()).results || [];
+      if (last.length === 5) { const t = last.map(x => x.dnf ? Infinity : x.ms + x.pen).sort((a, b) => a - b); if (t[3] !== Infinity) st.ao5[f.id] = Math.round((t[1] + t[2] + t[3]) / 3); }
+    }
+    for (const a of ACH) if (!ach[a.id] && a.test(st)) { ach[a.id] = now; xp += a.xp; earned.push(a.id); }
+    out.push({ rid, ok: true, counted: !!ok, pb });
+  }
+  st.hr = null;
+  await db.prepare('UPDATE players SET st = ?2, ach = ?3, xp = ?4, seen = ?5 WHERE id = ?1').bind(p.id, JSON.stringify(st), JSON.stringify(ach), xp, now).run();
+  const lvBefore = levelFor(p.xp).level, lvAfter = levelFor(xp).level;
+  return json({ runs: out, earned, levelUp: lvAfter > lvBefore ? lvAfter : 0, player: pub(await db.prepare('SELECT * FROM players WHERE id = ?1').bind(p.id).first()) });
+}
+const weekStart = now => { const d = new Date(now); const dow = (d.getUTCDay() + 6) % 7; d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - dow); return d.getTime(); };
+async function board(request, env, url) {
+  const db = env.DB; await tables(db);
+  const f = url.searchParams.get('f'), range = url.searchParams.get('range') === 'week' ? 'week' : 'all';
+  if (!BOARD_FORMATS.includes(f)) return json({ error: 'bad_format' }, 400);
+  const me = await auth(request, db);
+  let rows, mine = null;
+  if (range === 'all') {
+    rows = (await db.prepare('SELECT b.pid, b.ms, p.name, p.avatar, p.xp FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND p.hidden = 0 ORDER BY b.ms, b.at LIMIT ?2').bind(f, BOARD_SIZE).all()).results || [];
+    if (me) { const b = await db.prepare('SELECT ms FROM bests WHERE pid = ?1 AND f = ?2').bind(me.id, f).first(); if (b) { const r = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND p.hidden = 0').bind(f, b.ms).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
+  } else {
+    const ws = weekStart(Date.now());
+    rows = (await db.prepare('SELECT r.pid, MIN(r.ms + r.pen) AS ms, p.name, p.avatar, p.xp FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0 GROUP BY r.pid ORDER BY ms LIMIT ?3').bind(f, ws, BOARD_SIZE).all()).results || [];
+    if (me) { const b = await db.prepare('SELECT MIN(ms + pen) AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 AND sat >= ?3').bind(me.id, f, ws).first(); if (b && b.ms != null) { const r = await db.prepare('SELECT COUNT(*) AS n FROM (SELECT r.pid, MIN(r.ms + r.pen) AS m FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0 GROUP BY r.pid) WHERE m < ?3').bind(f, ws, b.ms).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
+  }
+  const players = (await db.prepare('SELECT COUNT(*) AS n FROM bests WHERE f = ?1').bind(f).first()).n;
+  return json({ f, range, rows: rows.map((r, i) => ({ rank: i + 1, me: !!(me && r.pid === me.id), name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, ms: r.ms })), mine, players, resets: range === 'week' ? weekStart(Date.now()) + 7 * 86400000 : null });
+}
+async function api(request, env, op, url) {
+  if (op === 'player/new' && request.method === 'POST') return newPlayer(request, env);
+  if (op === 'me') { const p = await auth(request, env.DB); return p ? json({ player: pub(p) }) : json({ error: 'no_player' }, 401); }
+  if (op === 'player/update' && request.method === 'POST') return updatePlayer(request, env);
+  if (op === 'runs' && request.method === 'POST') return postRuns(request, env);
+  if (op === 'board') return board(request, env, url);
+  return json({ error: 'not_found' }, 404);
+}
+
 /* ---------- /admin: manual install (backup path; updates normally come from GitHub) ---------- */
-const ADMIN_PAGE = `<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>StackPulse admin</title>
-<body style="font-family:-apple-system,sans-serif;max-width:480px;margin:30px auto;padding:0 16px">
-<h2>StackPulse — manual install</h2><p>Backup only. Updates normally install by themselves from GitHub.</p>
-<form method=post enctype=multipart/form-data><p>Password<br><input name=pw type=password style="width:100%;padding:10px"></p>
-<p>app.json file<br><input name=f type=file accept=".json,application/json"></p><p><button style="padding:12px 20px">Install</button></p></form>`;
+const ADMIN_PAGE = '<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>StackPulse admin</title>' +
+  '<body style="font-family:-apple-system,sans-serif;max-width:480px;margin:30px auto;padding:0 16px">' +
+  '<h2>StackPulse — manual install</h2><p>Backup only. Updates normally install by themselves from GitHub.</p>' +
+  '<form method=post enctype=multipart/form-data><p>Password<br><input name=pw type=password style="width:100%;padding:10px"></p>' +
+  '<p>app.json file<br><input name=f type=file accept=".json,application/json"></p><p><button style="padding:12px 20px">Install</button></p></form>';
 async function adminInstall(request, env) {
   const db = env.DB; await ensure(db);
   await db.prepare('CREATE TABLE IF NOT EXISTS admin_fail (ip TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)').run();
@@ -66,6 +229,7 @@ export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url), p = url.pathname;
     if (p === '/admin') return request.method === 'POST' ? adminInstall(request, env) : res(ADMIN_PAGE, 'text/html; charset=utf-8', NOFRAME);
+    if (p.startsWith('/api/') && p !== '/api/health') { try { return await api(request, env, p.slice(5), url); } catch (e) { return json({ error: 'server', msg: String(e && e.message || e).slice(0, 200) }, 500); } }
     const app = await loadApp(env.DB);
     if (p === '/api/health') {
       const g = await env.DB.prepare("SELECT v FROM appmeta WHERE k = 'ghlast'").first().catch(() => null);

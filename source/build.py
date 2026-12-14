@@ -9,7 +9,12 @@ assert "'" not in label and '"' not in label, 'no quotes in label'
 sub = lambda t: t.replace('__BUILD__', build).replace('__LABEL__', label)
 html = sub(open(os.path.join(here, 'index.html')).read())
 # shared JS files are inlined where the page says /*__INCLUDE name.js__*/
-html = re.sub(r'/\*__INCLUDE ([a-z]+\.js)__\*/', lambda m: sub(open(os.path.join(here, m.group(1))).read()), html)
+def include(m):
+    t = sub(open(os.path.join(here, m.group(1))).read())
+    if m.group(1).endswith('meta.js'): t = re.sub(r'^export ', '', t, flags=re.M)   # the Worker imports it as a module; the page uses it as plain script
+    assert '</script' not in t
+    return t
+html = re.sub(r'/\*__INCLUDE ([a-z/]+\.js)__\*/', include, html)
 sw = sub(open(os.path.join(here, 'sw.js')).read())
 svg = open(os.path.join(here, 'icon.svg')).read()
 def png(size, square=False):
