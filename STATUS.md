@@ -5,7 +5,7 @@ Cup stacking timer for phones, built Dec 14 2026.
 ## Installed
 | Site | Address | App build | Loader |
 |---|---|---|---|
-| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261214b (v0.2), pushed; installs once the repo is public | l2 (deployed Dec 14) |
+| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261214b (v0.2), installed Dec 14 (updater confirmed) | l2 (deployed Dec 14) |
 | Live | not set up | — | — |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
@@ -15,7 +15,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - Tested: server tests and browser tests (timer.py, players.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
-- Make the repo public and add the webhook (steps in the chat; secret is in the updater's HOOK_SECRET).
+- (Done Dec 14) Repo public, webhook added by Jeff.
 - Try it on his phone.
 - (Done) Jeff confirmed problem reports go to support@shotpulse.app (Dec 14).
 - No ADMIN_PASSWORD on stackpulsetest yet (the /admin manual install is off until one is set).
