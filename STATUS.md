@@ -17,7 +17,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 ## Waiting on Jeff
 - Make the repo public and add the webhook (steps in the chat; secret is in the updater's HOOK_SECRET).
 - Try it on his phone.
-- Support address for problem reports is support@shotpulse.app (shared with his other apps): confirm that's fine.
+- (Done) Jeff confirmed problem reports go to support@shotpulse.app (Dec 14).
 - No ADMIN_PASSWORD on stackpulsetest yet (the /admin manual install is off until one is set).
 
 ## Resources (StackPulse owns only these)
