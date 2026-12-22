@@ -2,6 +2,11 @@
 
 Cup stacking timer for phones, built Dec 14 2026.
 
+
+## Live site (added Dec 22 2026, Jeff's yes)
+https://stackpulse.shotpulse.app: Worker `stackpulse`, D1 `stackpulse` (35930b27-1c56-4b7e-8e98-0a5ac3b02978), updater u2 installs test/ and live/.
+Changes go live only after Jeff's yes. Older lines below saying there is no live site are out of date.
+
 ## Installed
 | Site | Address | App build | Loader |
 |---|---|---|---|

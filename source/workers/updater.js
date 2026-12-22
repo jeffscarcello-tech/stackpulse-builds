@@ -1,10 +1,10 @@
 // StackPulse updater — installs builds from GitHub into the site database.
-const UPDATER = 'u1';
+const UPDATER = 'u2';
 const REPO = 'jeffscarcello-tech/stackpulse-builds';
 const BRANCH = 'main';
 const PART = 50000;
 const APP_KIND = 'stackpulse';
-const SITES = [ { name: 'test', dir: 'test', db: 'TEST_DB' } ];   // later: { name: 'live', dir: 'live', db: 'LIVE_DB' }
+const SITES = [ { name: 'test', dir: 'test', db: 'TEST_DB' }, { name: 'live', dir: 'live', db: 'LIVE_DB' } ];
 
 async function getText(path, ref) {
   const r = await fetch(`https://raw.githubusercontent.com/${REPO}/${ref || BRANCH}/${path}?t=${Date.now()}`, { headers: { 'Cache-Control': 'no-cache' }, cf: { cacheTtl: 0 } });
