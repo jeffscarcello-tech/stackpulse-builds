@@ -304,13 +304,14 @@ function achList(ach, st) {
 }
 
 /* ---------- boot ---------- */
+const firstTime = needsWelcome();   // decided before anything below is saved
 (async () => {
   const m = /#p=([a-f0-9]{32}\.[a-f0-9]{32,64})/i.exec(location.hash);
   if (m) { history.replaceState(null, '', '/'); await importKey(m[1]); }
   const fm = /#f=([A-Za-z0-9]{6})/.exec(location.hash);
   if (fm) { history.replaceState(null, '', '/'); LS.set('stk_pending_friend', fm[1].toUpperCase()); }
-  const pend = LS.get('stk_pending_friend', '');
-  if (pend) { if (activeP()) friendsSheet(pend); else toast('Make a player first, then you can add your friend'); }
+  const pend = () => { const c = LS.get('stk_pending_friend', ''); if (c) { if (activeP()) friendsSheet(c); else toast('Make a player first, then you can add your friend'); } };
+  if (firstTime) showWelcome(pend); else pend();
 })();
 setState('idle'); renderTimerInfo(); renderWho(); wake(); syncSoon(1500);
-window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies };
+window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, welcomeOn: () => welcomeOn };

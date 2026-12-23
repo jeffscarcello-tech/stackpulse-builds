@@ -15,6 +15,7 @@ async def runOnce(pg, hold_ms=1300):
     await pg.click('#resetBtn')
 async def run(b, w, h, tag):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=w < 600, has_touch=w < 600)
+    await ctx.add_init_script("localStorage.setItem('stk_welcome','1')")   # the welcome card has its own suite (welcome.py)
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto(U); await pg.wait_for_timeout(700)
     ok(await pg.is_visible('#nudge'), f'{w}px: guest sees the make-a-player nudge')

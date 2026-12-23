@@ -166,6 +166,7 @@ input.txt.code{text-transform:uppercase;letter-spacing:.2em;font-weight:900;text
 input.txt{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:17px;padding:0 12px}
 /* earned pop-up */
 #pop{position:fixed;left:50%;top:calc(14px + var(--safeT));transform:translate(-50%,-160%);z-index:90;background:linear-gradient(135deg,#ffd23f,#ff9f1c);color:#2a1600;border-radius:18px;padding:10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px #0009;transition:transform .35s cubic-bezier(.2,1.4,.4,1);max-width:92vw}
+#pop:empty{display:none}   /* its bottom edge used to peek in at the top of the screen */
 #pop.on{transform:translate(-50%,0)}
 #pop .pi{font-size:30px}
 #pop b{display:block;font-size:16px}
@@ -188,6 +189,26 @@ input.txt{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--l
 textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:16px;padding:10px}
 .sheetbtns{display:flex;gap:10px;margin-top:14px}
 .sheetbtns .btn{flex:1}
+/* first-time welcome card (wl- names only, so nothing clashes) */
+.welcome{display:none;position:fixed;inset:0;z-index:65;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg);color:var(--text);padding:calc(var(--safeT) + 24px) calc(18px + env(safe-area-inset-right,0px)) calc(var(--safeB) + 20px) calc(18px + env(safe-area-inset-left,0px))}
+.welcome.on{display:block}
+.welcome .wl-box{max-width:480px;margin:0 auto}
+.welcome .wl-head{text-align:center;margin-bottom:16px}
+.welcome .wl-head img{display:block;width:84px;height:84px;border-radius:19px;margin:0 auto 8px}
+.welcome .wl-head .logo{font-size:26px}
+.welcome .card .wl-title{font-size:21px;line-height:1.25;margin:0 0 10px;outline:none}
+.welcome ol{margin:0;padding-left:26px}
+.welcome li{font-size:17px;font-weight:500;line-height:1.4;margin:10px 0}
+.welcome li b,.welcome .wl-note b{font-weight:800}
+.welcome li b.wl-nw{white-space:nowrap}
+.welcome .wl-green{color:var(--green)}
+.welcome .wl-addr{overflow-wrap:anywhere}
+.welcome .wl-addr,.welcome .wl-code{-webkit-user-select:all;user-select:all}
+.welcome .wl-code{color:var(--yellow);letter-spacing:.08em}
+.welcome .wl-note{color:var(--muted);font-size:15px;font-weight:500;line-height:1.4;margin-top:12px}
+.welcome .wl-note b:not(.wl-code){color:var(--text)}
+.welcome .btn.main{background-origin:border-box}
+.welcome .wl-box>.btn{display:block;width:100%;min-height:52px;margin-top:10px}
 /* phone on its side: hands left and right, timer in the middle */
 @media (orientation:landscape) and (max-height:600px){
   .top{display:none}
@@ -272,6 +293,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
     </div>
     <h3>Help</h3>
     <div class="card">
+      <button class="item" id="wlBtn"><span class="ic">👋</span><span><b>Show the welcome card</b><small>Home Screen steps and your first run</small></span></button>
       <button class="item" id="updChk"><span class="ic">🔄</span><span><b>Check for updates</b><small id="updLine">Get the newest version</small></span></button>
       <button class="item" id="repBtn"><span class="ic">✉️</span><span><b>Report a problem</b><small>Tell us what went wrong. Your version and phone type are added for you.</small></span></button>
     </div>
@@ -291,6 +313,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
 <div id="upd"><span>A new version is ready</span><button id="updBtn">Update now</button></div>
 <div id="toast"></div>
 <div id="pop"></div>
+<div class="welcome" id="welcome" role="dialog" aria-modal="true" aria-labelledby="wlTitle"></div>
 <div id="sheet"><div id="sheetBox"></div></div>
 <script>/*__INCLUDE avatar.js__*/</script>
 <script>/*__INCLUDE workers/meta.js__*/</script>
@@ -452,6 +475,7 @@ $('cover').addEventListener('pointerdown', e => { e.preventDefault(); if (T.stat
 /* keyboard (desktop / tests): hold Space = both hands; any key stops */
 let spaceDown = false;
 window.addEventListener('keydown', e => {
+  if (welcomeOn) return;   // Space must press the card's buttons, not start the timer behind it
   if (e.target && /INPUT|TEXTAREA/.test(e.target.tagName)) return;
   if (T.state === 'running') { e.preventDefault(); if (performance.now() - T.t0 > 150) stop(); return; }
   if (e.code === 'Space' && !e.repeat) { e.preventDefault(); spaceDown = true; down.L.add('k'); down.R.add('k'); padsChanged(); }
@@ -557,9 +581,9 @@ function go(s) {
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => go(b.dataset.s));
 
 /* ---------- keep the screen on while on the timer ---------- */
-let wakeLock = null;
+let wakeLock = null, welcomeOn = false;   // welcomeOn: the first-time card is open (welcome.js); ask the phone for nothing until it closes
 async function wake() {
-  const want = S.wake && !document.hidden && $('scr-timer').classList.contains('on');
+  const want = S.wake && !welcomeOn && !document.hidden && $('scr-timer').classList.contains('on');
   try {
     if (want && !wakeLock && navigator.wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }
     else if (!want && wakeLock) { await wakeLock.release(); wakeLock = null; }
@@ -643,6 +667,7 @@ function reportSheet() {
 $('repBtn').onclick = reportSheet;
 
 </script>
+<script>/*__INCLUDE welcome.js__*/</script>
 <script>/*__INCLUDE players.js__*/</script>
 </body>
 </html>
