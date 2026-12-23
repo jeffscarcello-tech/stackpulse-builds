@@ -13,6 +13,8 @@ async def run(b, w, h):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=w < 600, has_touch=w < 600, user_agent=IPHONE if w < 600 else None)
     pg = await ctx.new_page(); errs = []; pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto(U); await pg.wait_for_timeout(800)
+    # a new person clicks through the welcome card first
+    await pg.click('#wlHere'); await pg.click('#wlGo'); ok(await pg.is_hidden('#welcome'), f'{w}px: welcome card clicks through to the timer')
     st = lambda: pg.evaluate("window.__STK.T.state")
     down = lambda id, pid: pg.evaluate(PD, [id, pid, 'pointerdown'])
     up = lambda pid: pg.evaluate(PD, ['time', pid, 'pointerup'])

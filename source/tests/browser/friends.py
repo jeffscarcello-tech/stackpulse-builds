@@ -14,6 +14,7 @@ async def runOnce(pg, ms):
     await pg.wait_for_timeout(ms); await d('cover', 3); await u(3); await pg.wait_for_timeout(80); await pg.click('#resetBtn')
 async def phone(b, w, h, name, ms, errs, hash=''):
     ctx = await b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=2, is_mobile=w < 600, has_touch=w < 600)
+    await ctx.add_init_script("localStorage.setItem('stk_welcome','1')")   # the welcome card has its own suite (welcome.py)
     pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e)))
     await pg.goto(U + hash); await pg.wait_for_timeout(700)
     await pg.evaluate("window.__STK.editPlayer(null)"); await pg.wait_for_timeout(200)
