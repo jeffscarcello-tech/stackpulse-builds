@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261225c (v0.9) | l4 (deployed Dec 25) |
-| Live | https://stackpulse.shotpulse.app | stk-20261225b (v0.8) | l4 (deployed Dec 25) |
+| Live | https://stackpulse.shotpulse.app | stk-20261225c (v0.9) | l4 (deployed Dec 25) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -23,7 +23,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.6 (stk-20261222a, live Dec 23 with Jeff's yes): first-time welcome card (source/welcome.js): Home Screen steps for iPhone, Android and computer, then "Your first run". Skipped for anyone with saved data and on player links. Settings, Help has "Show the welcome card". A friend's invite code shows on the card. Also hides an empty trophy pop-up whose edge peeked in at the top of the screen.
 - v0.7 (stk-20261225a, loader l4, live Dec 25 with Jeff's yes): new patterns 6-6 (id `66`) and 1-10-1 (id `1101`), 12 cups each, with their own times, bests and weekly/all-time/friends boards; times under 1.0 s are flagged. The format row scrolls to keep the picked one on screen, and on a sideways phone the first formats are no longer cut off. No new trophies; All-rounder still needs 3-3-3, 3-6-3 and Cycle.
 - v0.8 (stk-20261225b, same loader l4, live Dec 25 with Jeff's yes): layout fixes from the layout checker. The pattern row on Board and Times no longer gets squashed to a strip by a long list; the timer screen fits short phones (both pads above the tabs) and nothing overlaps after a run; pop-up titles, long names and long times fit; sideways screens keep clear of the notch; settings buttons are 44 px and easier to read; 9:59.999 no longer shows as 9:60.00. The tip hides while a finished run is showing.
-- v0.9 (stk-20261225c, same loader l4, TEST SITE ONLY, waiting for Jeff's yes): Jeff's ask: the hands on the two timer pads look like real hands (four fingers, thumb, nails, knuckle lines) and are bigger. The drawing is once in index.html (`#hand`, a left hand seen from above); the right pad mirrors it.
+- v0.9 (stk-20261225c, same loader l4, live Dec 25 with Jeff's yes): Jeff's ask: the hands on the two timer pads look like real hands (four fingers, thumb, nails, knuckle lines) and are bigger. The drawing is once in index.html (`#hand`, a left hand seen from above); the right pad mirrors it.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
