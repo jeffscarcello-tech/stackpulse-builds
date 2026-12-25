@@ -61,7 +61,8 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .acts .btn[hidden]{display:none}
 .pads{display:flex;gap:12px;padding:8px 0 calc(10px + var(--safeB))}
 .pad{flex:1;height:min(30vh,230px);height:min(28dvh,230px);min-height:120px;border-radius:26px;background:var(--card);border:3px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;color:var(--muted);touch-action:none;transition:background .08s,border-color .08s,transform .08s}
-.pad svg{width:64px;height:64px;opacity:.85}
+.pad svg{width:auto;height:min(16dvh,112px);aspect-ratio:106/116;opacity:.9}
+#padR svg{transform:scaleX(-1)}
 .pad.down{background:#3a1030;border-color:var(--red);color:#fff;transform:scale(.98)}
 .pad.down.ready{background:#0d3a22;border-color:var(--green)}
 #scr-timer.done #nudge{display:none}   /* room for the best-time badge and the buttons, without moving the pads */
@@ -216,6 +217,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   .pads{display:contents}
   #padL{grid-area:padL} #padR{grid-area:padR}
   .pad{height:auto;min-height:0}
+  .pad svg{height:min(30dvh,112px)}
   #scr-timer .fmts{grid-area:fmts}
   #scr-timer .fmts .chip:first-child{margin-left:auto} #scr-timer .fmts .chip:last-child{margin-right:auto}   /* centred when it fits; justify-content would cut off the first chips */
   .stage{grid-area:stage;min-height:0}
@@ -235,7 +237,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   #scr-timer{padding-top:6px}
   #time{font-size:min(18vw,64px)}
   .stage{min-height:120px}
-  .pad{min-height:100px;height:min(20dvh,120px)}
+  .pad{min-height:100px;height:min(20dvh,120px);gap:3px}
+  .pad svg{height:min(12dvh,72px)}
   .pads{padding-top:6px}
 }
 @media (max-width:360px){ .acts{gap:6px} .acts .btn{padding:0 13px} .btn.main{min-width:100px} }
@@ -263,8 +266,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
     </div>
     <div id="recent"></div>
     <div class="pads" id="pads">
-      <div class="pad" id="padL" data-side="L"><svg viewBox="0 0 64 64"><path d="M22 58c-6-4-12-14-14-22-1-3 2-5 4-3l6 7V12c0-3 4-3 4 0v18-22c0-3 4-3 4 0v22-24c0-3 4-3 4 0v24-20c0-3 4-3 4 0v28c3-5 6-9 9-8 2 1 2 3 1 5-3 6-6 13-10 19-3 4-7 6-12 4z" fill="currentColor"/></svg>Left hand</div>
-      <div class="pad" id="padR" data-side="R"><svg viewBox="0 0 64 64" style="transform:scaleX(-1)"><path d="M22 58c-6-4-12-14-14-22-1-3 2-5 4-3l6 7V12c0-3 4-3 4 0v18-22c0-3 4-3 4 0v22-24c0-3 4-3 4 0v24-20c0-3 4-3 4 0v28c3-5 6-9 9-8 2 1 2 3 1 5-3 6-6 13-10 19-3 4-7 6-12 4z" fill="currentColor"/></svg>Right hand</div>
+      <div class="pad" id="padL" data-side="L"><svg viewBox="0 0 106 116" aria-hidden="true"><g id="hand"><path d="M5.1 32.5C4.9 34.1 6 36 6.5 37.7C7 39.4 7.5 41.1 8 42.8C8.6 44.5 9.2 46.2 9.7 47.8C10.3 49.5 10.9 51.2 11.4 52.9C12 54.6 12.5 56.3 13.1 58C13.6 59.7 14.1 61.4 14.7 63.1C15.2 64.8 15.7 66.5 16.2 68.2C16.8 69.9 17.3 71.6 17.8 73.3C18.4 75 18.8 76.7 19.4 78.4C20 80 21 81.5 21.6 83.2C22.1 84.8 22.5 86.6 22.9 88.3C23.4 90.1 23.7 91.8 24.3 93.5C24.8 95.2 25.4 96.9 26.1 98.5C26.9 100.1 27.9 101.5 28.8 103.1C29.7 104.6 30.9 106 31.5 107.7C32.1 109.3 31.7 111.6 32.6 112.8C33.5 114 35.2 114.6 36.8 115C38.4 115.4 40.4 115 42.1 115C43.9 115 45.7 115 47.5 115C49.3 115 51 115 52.8 115C54.6 115 56.4 115 58.1 115C59.9 115 62.2 115.7 63.5 115C64.8 114.3 65.1 112.3 66 110.9C67 109.5 68.2 108.1 69.2 106.7C70.3 105.3 71.4 103.9 72.5 102.6C73.6 101.2 74.7 99.8 75.8 98.4C77 97 78.1 95.6 79.2 94.2C80.3 92.8 81.4 91.4 82.5 90C83.5 88.6 84.6 87.1 85.7 85.7C86.7 84.3 87.8 82.8 88.8 81.4C89.9 80 91 78.6 91.9 77.1C92.9 75.6 93.8 74.1 94.7 72.6C95.6 71 96.3 69.4 97.1 67.8C97.9 66.2 99 64.7 99.5 63C100.1 61.4 100.9 59.4 100.5 58C100 56.5 98.2 54.8 96.8 54.5C95.3 54.1 93.2 54.9 91.8 55.8C90.4 56.7 89.5 58.5 88.4 59.9C87.2 61.2 86.1 62.6 84.9 63.9C83.7 65.3 82.6 66.6 81.4 67.9C80.2 69.2 79 70.6 77.7 71.8C76.4 72.9 74.6 75.2 73.7 74.9C72.7 74.6 72.3 71.7 72.1 70.1C71.9 68.4 72.3 66.6 72.5 64.9C72.7 63.1 73.1 61.3 73.3 59.6C73.6 57.8 73.9 56.1 74.2 54.3C74.5 52.6 74.7 50.8 75 49.1C75.3 47.3 75.6 45.5 75.9 43.8C76.2 42 76.5 40.3 76.8 38.5C77.1 36.8 77.4 35 77.7 33.3C78 31.5 78.3 29.8 78.6 28C78.9 26.3 79.2 24.5 79.4 22.7C79.7 21 80.3 19.2 80.2 17.5C80.2 15.8 80 13.6 79 12.5C78 11.5 75.5 10.8 74.1 11.2C72.7 11.6 71.4 13.4 70.5 14.8C69.7 16.3 69.5 18.2 69 19.9C68.4 21.6 67.8 23.3 67.4 25C66.9 26.7 66.6 28.5 66.2 30.2C65.8 32 65.4 33.7 65.1 35.4C64.7 37.2 64.3 38.9 64 40.7C63.6 42.4 63.3 44.2 63 45.9C62.7 47.7 62.4 49.4 62.1 51.2C61.7 52.9 61.6 54.8 61.1 56.4C60.6 58 59.6 60.7 59 60.6C58.5 60.6 58 57.6 57.8 56C57.6 54.3 57.7 52.4 57.7 50.6C57.6 48.8 57.6 47.1 57.5 45.3C57.5 43.5 57.5 41.7 57.4 40C57.4 38.2 57.4 36.4 57.3 34.6C57.3 32.9 57.2 31.1 57.2 29.3C57.2 27.5 57.1 25.7 57.1 24C57.1 22.2 57.1 20.4 57 18.6C56.9 16.9 56.8 15.1 56.7 13.3C56.6 11.5 56.8 9.7 56.5 8C56.1 6.3 55.8 4.1 54.7 3.1C53.5 2.1 51.1 1.6 49.7 2C48.3 2.5 46.8 4.2 46.2 5.7C45.5 7.2 45.8 9.2 45.6 11C45.5 12.8 45.3 14.6 45.2 16.3C45.1 18.1 45 19.9 44.9 21.7C44.9 23.4 44.9 25.2 44.8 27C44.8 28.8 44.8 30.5 44.7 32.3C44.7 34.1 44.7 35.9 44.7 37.7C44.7 39.4 44.8 41.2 44.8 43C44.8 44.8 44.8 46.6 44.8 48.3C44.9 50.1 44.9 51.9 44.9 53.7C44.9 55.4 45.4 58.2 44.9 59C44.5 59.8 42.8 59.3 42.1 58.3C41.5 57.3 41.5 54.8 41.1 53.1C40.8 51.3 40.5 49.6 40.1 47.8C39.8 46.1 39.4 44.4 39.1 42.6C38.8 40.9 38.4 39.1 38.1 37.4C37.7 35.6 37.4 33.9 37 32.1C36.6 30.4 36.3 28.7 35.9 26.9C35.5 25.2 35.2 23.5 34.7 21.7C34.3 20 33.9 18.3 33.4 16.6C32.9 14.8 32.9 12.7 31.9 11.5C30.9 10.2 28.9 9 27.4 9C26 9 23.9 10.4 23.2 11.7C22.4 13 22.8 15.2 22.9 17C22.9 18.7 23.3 20.5 23.5 22.3C23.7 24 23.9 25.8 24.1 27.5C24.4 29.3 24.7 31.1 25 32.8C25.3 34.6 25.6 36.3 25.9 38.1C26.2 39.8 26.5 41.6 26.8 43.3C27.1 45.1 27.4 46.8 27.7 48.6C28 50.3 28.3 52.1 28.6 53.8C28.9 55.6 29.2 57.4 29.5 59.1C29.8 60.9 30.7 63.6 30.4 64.4C30 65.1 28.1 64.6 27.3 63.7C26.4 62.8 26 60.4 25.3 58.7C24.7 57.1 24.1 55.4 23.4 53.8C22.8 52.1 22.1 50.4 21.5 48.8C20.8 47.1 20.2 45.5 19.5 43.8C18.8 42.2 18.2 40.5 17.5 38.9C16.8 37.3 16 35.6 15.3 34C14.5 32.5 14 30.3 12.8 29.3C11.6 28.4 9.2 27.8 7.9 28.3C6.6 28.9 5.3 31 5.1 32.5z" fill="currentColor"/><g fill="#000" opacity=".18"><rect x="6.7" y="29.6" width="5.8" height="6.2" rx="2.5" transform="rotate(-20.8 9.6 32.5)"/><rect x="24.2" y="10.6" width="6.8" height="7.2" rx="2.9" transform="rotate(-10.3 27.6 14)"/><rect x="47.6" y="3.4" width="7.2" height="7.6" rx="3.1" transform="rotate(1 51.2 7)"/><rect x="72" y="12.6" width="6.8" height="7.2" rx="2.9" transform="rotate(12.9 75.4 16)"/><rect x="92" y="56" width="7" height="7.8" rx="3" transform="rotate(33.7 95.5 59.5)"/></g><g fill="none" stroke="#000" stroke-opacity=".28" stroke-width="1.5" stroke-linecap="round"><path d="M14.6 53q3 -1.8 6 0"/><path d="M29.2 39q3 -1.8 6 0"/><path d="M48 34q3 -1.8 6 0"/><path d="M67.3 40q3 -1.8 6 0"/></g></g></svg>Left hand</div>
+      <div class="pad" id="padR" data-side="R"><svg viewBox="0 0 106 116" aria-hidden="true"><use href="#hand"/></svg>Right hand</div>
     </div>
   </section>
 

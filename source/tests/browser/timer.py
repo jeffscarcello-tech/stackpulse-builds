@@ -21,6 +21,12 @@ async def run(b, w, h):
     # pads are big and tap-sized
     for pid in ['padL', 'padR']:
         bb = await (await pg.query_selector('#' + pid)).bounding_box(); ok(bb['height'] >= 100 and bb['width'] >= 100, f'{w}px: {pid} is big ({round(bb["width"])}x{round(bb["height"])})')
+    # the hands look like hands: four separate fingers, a thumb lower down on the inner side, wholly inside the pad and clear of the words
+    hands = await pg.evaluate("""['padL', 'padR'].map(id => { const pad = document.getElementById(id), svg = pad.querySelector('svg'), path = document.querySelector('#hand>path'); if (!path) return null;
+      const runs = y => { let n = 0, was = false; for (let x = 0; x <= 106; x += .5) { const q = path.isPointInFill(new DOMPoint(x, y)); if (q && !was) n++; was = q; } return n; };
+      const r = document.createRange(); r.selectNodeContents(pad.lastChild); const t = r.getBoundingClientRect(), s = svg.getBoundingClientRect(), b = pad.getBoundingClientRect();
+      return { fingers: runs(40), withThumb: runs(63), thumbRight: svg.getScreenCTM().a > 0, high: Math.round(s.height), inside: s.left >= b.left && s.right <= b.right && s.top >= b.top + 3 && t.bottom <= b.bottom - 3 && s.bottom <= t.top + 1 }; })""")
+    ok(all(hands) and all(x['fingers'] == 4 and x['withThumb'] >= 2 and x['inside'] and x['high'] >= 64 for x in hands) and hands[0]['thumbRight'] and not hands[1]['thumbRight'], f'{w}px: pads show a left and a right hand with fingers and thumb {hands}')
     await pg.screenshot(path=f'{OUT}/timer_idle_{w}.png')
     # nothing on the timer screen overlaps (the guest tip once covered the format buttons in iPhone Safari)
     if w < 600:
