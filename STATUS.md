@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261225a (v0.7) | l4 (deployed Dec 25) |
-| Live | https://stackpulse.shotpulse.app | stk-20261222a (v0.6) | l3 |
+| Live | https://stackpulse.shotpulse.app | stk-20261225a (v0.7) | l4 (deployed Dec 25) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -21,12 +21,11 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.4 (stk-20261214d): Jeff's ask: the avatar preview stays pinned at the top of the avatar editor while the options scroll.
 - v0.5 (stk-20261214e, loader l3): friends. Each player has a 6-letter friend code (table fcodes); adding is two-way (table friends); Board has 🌎 Everyone / 👋 Friends; invite link /#f=CODE (waits until the person has a player).
 - v0.6 (stk-20261222a, live Dec 23 with Jeff's yes): first-time welcome card (source/welcome.js): Home Screen steps for iPhone, Android and computer, then "Your first run". Skipped for anyone with saved data and on player links. Settings, Help has "Show the welcome card". A friend's invite code shows on the card. Also hides an empty trophy pop-up whose edge peeked in at the top of the screen.
-- v0.7 (stk-20261225a, loader l4, TEST SITE ONLY, waiting for Jeff's yes for live): new patterns 6-6 (id `66`) and 1-10-1 (id `1101`), 12 cups each, with their own times, bests and weekly/all-time/friends boards; times under 1.0 s are flagged. The format row scrolls to keep the picked one on screen, and on a sideways phone the first formats are no longer cut off. No new trophies; All-rounder still needs 3-3-3, 3-6-3 and Cycle.
-- Going live with v0.7: put loader l4 (worker.js + meta.js) on Worker `stackpulse` FIRST, then copy test/ to live/. The l3 loader refuses 6-6 and 1-10-1 runs, and the app would mark them as sent.
+- v0.7 (stk-20261225a, loader l4, live Dec 25 with Jeff's yes): new patterns 6-6 (id `66`) and 1-10-1 (id `1101`), 12 cups each, with their own times, bests and weekly/all-time/friends boards; times under 1.0 s are flagged. The format row scrolls to keep the picked one on screen, and on a sideways phone the first formats are no longer cut off. No new trophies; All-rounder still needs 3-3-3, 3-6-3 and Cycle.
+- When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
-- His yes to put v0.7 (6-6 and 1-10-1) on the live site.
 - (Done Dec 14) Repo public, webhook added by Jeff.
 - Follow the welcome card's Share steps once on his iPhone (not confirmed on a real phone yet).
 - Try it on his phone.
