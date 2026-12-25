@@ -51,6 +51,14 @@ async def run(b, w, h, tag):
     await pg.screenshot(path=f'{OUT}/board_{w}.png', full_page=True)
     await pg.click('#brange button[data-v=all]'); await pg.wait_for_timeout(600)
     ok('Best time ever' in await pg.text_content('#blist'), f'{w}px: all-time board')
+    # 6-6 and 1-10-1 have their own boards; Practice has none
+    for f, nm in [('66', '6-6'), ('1101', '1-10-1')]:
+        await pg.click(f'#bfmts .chip[data-f="{f}"]'); await pg.wait_for_timeout(500); ok(f'No {nm} times' in await pg.text_content('#blist') or tag == 'B', f'{w}px: {nm} board starts empty')
+        await pg.evaluate("window.__STK.go('timer')"); await pg.click(f'#fmts .chip[data-f="{f}"]'); await runOnce(pg, 1200); await pg.wait_for_timeout(1500)
+        await pg.evaluate("window.__STK.go('board')"); await pg.wait_for_timeout(600)
+        ok(await pg.evaluate("document.querySelectorAll('#blist .brow.me').length") == 1, f'{w}px: my {nm} time is on the {nm} board')
+        await pg.screenshot(path=f'{OUT}/board_{f}_{w}.png')
+    ok(await pg.evaluate("[...document.querySelectorAll('#bfmts .chip')].map(b => b.dataset.f).join()") == '333,363,66,1101,cyc', f'{w}px: board formats')
     await pg.evaluate("window.__STK.go('trophies')"); await pg.wait_for_timeout(800)
     t = await pg.text_content('#trophies'); ok('Level' in t and 'First stack' in t and 'Still to earn' in t, f'{w}px: trophies screen')
     await pg.screenshot(path=f'{OUT}/trophies_{w}.png', full_page=True)

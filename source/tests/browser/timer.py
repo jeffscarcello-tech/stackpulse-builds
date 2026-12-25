@@ -85,6 +85,22 @@ async def run(b, w, h):
     await pg.evaluate("window.__STK.go('times')"); await pg.click('#tfmts .chip[data-f=\"333\"]'); await pg.wait_for_timeout(200)
     rows = await pg.evaluate("document.querySelectorAll('#tlist .row').length"); ok(rows >= 3, f'{w}px: times list shows runs ({rows})')
     await pg.screenshot(path=f'{OUT}/times_{w}.png', full_page=True)
+    # 6-6 and 1-10-1: pick each by tapping, time a run, see it in its own history; every chip can be reached
+    names = await pg.evaluate("[...document.querySelectorAll('#tfmts .chip')].map(b => b.dataset.f).join()"); ok(names == '333,363,66,1101,cyc,free', f'{w}px: formats in order ({names})')
+    INVIEW = "(q) => { const r = document.querySelector(q), c = r.querySelector('.chip.on').getBoundingClientRect(), a = r.getBoundingClientRect(); return c.left >= a.left - 1 && c.right <= a.right + 1; }"
+    for f, nm in [('66', '6-6'), ('1101', '1-10-1')]:
+        await pg.evaluate("window.__STK.go('timer')"); await pg.click(f'#fmts .chip[data-f="{f}"]')
+        ok(nm + ' · 12 cups' in await pg.text_content('#sub'), f'{w}px: {nm} picked, says 12 cups')
+        ok(await pg.evaluate(INVIEW, '#fmts'), f'{w}px: {nm} chip fully on screen')
+        await pg.screenshot(path=f'{OUT}/timer_{f}_{w}x{h}.png')
+        await pg.wait_for_timeout(100); await down('padL', 20); await down('padR', 21); await pg.wait_for_timeout(650); await up(20); await up(21); await pg.wait_for_timeout(1300); await down('padL', 22); await down('padR', 23); await up(22); await up(23); await pg.wait_for_timeout(100)
+        ok(await pg.evaluate("(() => { const r = window.__STK.getTimes().at(-1); return r.f + (r.fast ? ' fast' : ''); })()") == f, f'{w}px: {nm} run saved as {nm}, not flagged')
+        await pg.evaluate("window.__STK.go('times')"); await pg.click(f'#tfmts .chip[data-f="{f}"]'); await pg.wait_for_timeout(100)
+        ok(await pg.evaluate("document.querySelectorAll('#tlist .row').length") == 1, f'{w}px: {nm} history shows just its run')
+    await pg.evaluate("window.__STK.go('timer')")
+    first = await pg.evaluate("(() => { const r = document.getElementById('fmts'); r.scrollLeft = 0; return r.querySelector('.chip').getBoundingClientRect().left >= r.getBoundingClientRect().left - 1; })()"); ok(first, f'{w}px: first chip can be scrolled to')
+    await pg.click('#fmts .chip[data-f=free]'); ok(await pg.evaluate(INVIEW, '#fmts'), f'{w}px: last chip fully on screen when picked')
+    await pg.reload(); await pg.wait_for_timeout(600); ok(await pg.evaluate("window.__STK.S.fmt") == 'free' and await pg.evaluate(INVIEW, '#fmts'), f'{w}px: picked chip is on screen after reopening')
     # reload keeps times and settings
     n = await pg.evaluate("window.__STK.getTimes().length"); await pg.reload(); await pg.wait_for_timeout(600)
     ok(await pg.evaluate("window.__STK.getTimes().length") == n and await pg.evaluate("window.__STK.S.stop") == 'pads', f'{w}px: reload keeps times and settings')
