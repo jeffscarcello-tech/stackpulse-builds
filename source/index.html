@@ -216,7 +216,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   .pads{display:contents}
   #padL{grid-area:padL} #padR{grid-area:padR}
   .pad{height:auto;min-height:0}
-  #scr-timer .fmts{grid-area:fmts;justify-content:center}
+  #scr-timer .fmts{grid-area:fmts}
+  #scr-timer .fmts .chip:first-child{margin-left:auto} #scr-timer .fmts .chip:last-child{margin-right:auto}   /* centred when it fits; justify-content would cut off the first chips */
   .stage{grid-area:stage;min-height:0}
   .acts{grid-area:acts;margin:4px 0}
   #recent{grid-area:recent;padding-bottom:4px}
@@ -500,6 +501,9 @@ function showLast() {
 function renderFormats(el, cur, onPick) {
   el.innerHTML = FORMATS.map(f => '<button class="chip' + (f.id === cur ? ' on' : '') + '" data-f="' + f.id + '">' + f.name + ' <small>' + f.cups + '</small></button>').join('');
   el.querySelectorAll('.chip').forEach(b => b.onclick = () => onPick(b.dataset.f));
+  /* the row is wider than a phone: keep the picked chip on screen, with a bit of its neighbour showing */
+  const on = el.querySelector('.chip.on');
+  if (on && el.clientWidth) { const a = el.getBoundingClientRect(), c = on.getBoundingClientRect(), peek = 28; if (c.left < a.left + peek) el.scrollLeft -= a.left + peek - c.left; else if (c.right > a.right - peek) el.scrollLeft += c.right - a.right + peek; }
 }
 function renderTimerInfo() {
   renderFormats($('fmts'), S.fmt, f => { if (T.state === 'running') return; S.fmt = f; saveS(); reset(); renderTimerInfo(); });
@@ -572,6 +576,7 @@ function go(s) {
   if (T.state === 'running') return;
   document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.id === 'scr-' + s));
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
+  if (s === 'timer') renderTimerInfo();
   if (s === 'times') renderTimes();
   if (s === 'board') renderBoard();
   if (s === 'trophies') renderTrophies();

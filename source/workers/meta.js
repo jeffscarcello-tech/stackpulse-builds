@@ -5,10 +5,12 @@
 export const FORMATS = [
   { id: '333', name: '3-3-3', cups: '9 cups', min: 1000 },
   { id: '363', name: '3-6-3', cups: '12 cups', min: 1400 },
+  { id: '66', name: '6-6', cups: '12 cups', min: 1000 },
+  { id: '1101', name: '1-10-1', cups: '12 cups', min: 1000 },
   { id: 'cyc', name: 'Cycle', cups: '12 cups', min: 4000 },
   { id: 'free', name: 'Practice', cups: 'any', min: 0 }
 ];
-export const BOARD_FORMATS = ['333', '363', 'cyc'];
+export const BOARD_FORMATS = ['333', '363', '66', '1101', 'cyc'];
 export const MAX_RUN_MS = 10 * 60 * 1000;
 
 /* st (player stats the server keeps): runs, days, streak, bestStreak, pbs, best{f:ms}, fmts{f:n}, today (runs today), hr (local hour of this run),

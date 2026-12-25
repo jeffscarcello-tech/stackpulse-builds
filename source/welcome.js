@@ -28,7 +28,7 @@ function showWelcome(after, start) {
       '</div><button class="btn" id="wlHere">' + (pc ? 'Use it on this computer' : 'Use it here instead') + '</button></div>';
     $('wlHere').onclick = () => showWelcome(null, true);
   } else {
-    w.innerHTML = head + title('Your first run') + '<ol><li>Pick your stack at the top: <b class="wl-nw">3-3-3</b>, <b class="wl-nw">3-6-3</b> or <b>Cycle</b>.</li>' +
+    w.innerHTML = head + title('Your first run') + '<ol><li>Pick your stack at the top: <b class="wl-nw">3-3-3</b>, <b class="wl-nw">3-6-3</b>, <b class="wl-nw">6-6</b>, <b class="wl-nw">1-10-1</b> or <b>Cycle</b>.</li>' +
       '<li>Put <b>both hands</b> on the pads and wait for <b class="wl-green">green</b>.</li>' +
       '<li>Lift your hands to start. ' + (S.stop === 'pads' ? 'Put <b>both hands</b> back on the pads to stop.' : '<b>Tap anywhere</b> to stop.') + '</li>' +
       '<li>For the leaderboard and trophies, ' + (sideways ? 'go to <b>Settings</b>, <b>Players</b>' : 'tap <b>Guest</b> at the top') + ', then <b class="wl-nw">+ New player</b>.</li></ol>' +

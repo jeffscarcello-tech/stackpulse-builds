@@ -2,7 +2,7 @@
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
 import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l3';                 // loader version (shown in /api/health)
+const LOADER = 'l4';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes

@@ -83,6 +83,16 @@ x = await call('board?f=333&range=week'); assert.equal(x.j.rows[0].ms, 2500); as
 x = await call('board?f=363&range=all', { key: emma }); assert.equal(x.j.rows.length, 1); assert.equal(x.j.mine, null);
 x = await call('board?f=free'); assert.equal(x.status, 400);
 x = await call('me', { key: max }); assert.equal(x.j.player.st.rank['333'], 1); assert.ok(x.j.player.ach.rank1, 'rank1 earned');
+// 6-6 and 1-10-1: own bests, own boards (all time and week), too-fast rule, and no effect on the other formats
+x = await call('player/new', { ip: '5.5.5.5', body: { name: 'Pat', avatar: look } }); const pat = x.j.key;
+for (const [f, a] of [['66', 'dddd'], ['1101', 'eeee']]) {
+  x = await call('runs', { key: pat, body: { runs: [run(a + '1', f, 4000, '2026-12-14'), run(a + '2', f, 3500, '2026-12-14'), run(a + '3', f, 900, '2026-12-14')] } });
+  assert.deepEqual(x.j.runs.map(r => [r.ok, r.counted, r.pb]), [[true, true, true], [true, true, true], [true, false, false]], f + ' runs accepted, too fast one kept off the board');
+  assert.equal(x.j.player.st.best[f], 3500); assert.equal(x.j.player.st.fmts[f], 3);
+  for (const range of ['all', 'week']) { x = await call('board?f=' + f + '&range=' + range, { key: pat }); assert.equal(x.status, 200); assert.deepEqual(x.j.rows.map(r => [r.name, r.ms]), [['Pat', 3500]], f + ' ' + range + ' board'); assert.equal(x.j.mine.rank, 1); }
+}
+assert.equal(x.j.rows.length, 1); x = await call('me', { key: pat }); assert.equal(x.j.player.st.best['333'], undefined); assert.ok(!x.j.player.ach.all3);
+x = await call('board?f=333&range=all'); assert.ok(!x.j.rows.some(r => r.name === 'Pat'), '3-3-3 board untouched');
 // friends: codes, two-way add, friends-only boards
 x = await call('player/new', { ip: '6.6.6.6', body: { name: 'Zed', avatar: look } }); const zed = x.j.key;
 await call('runs', { key: zed, body: { runs: [run('cccc1', '333', 2000, '2026-12-14')] } });
