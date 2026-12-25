@@ -78,7 +78,7 @@ function showPops() {
 
 /* ---------- players sheet ---------- */
 function playersSheet() {
-  const rows = PLAYERS.map(p => { const me = meCache(p.id); return '<div class="prow' + (p.id === ACTIVE ? ' on' : '') + '"><button class="pn" data-sw="' + p.id + '">' + avatarHtml(p.avatar, 44) + '<span>' + esc(p.name) + (p.id === ACTIVE ? ' ✓' : '') + '<small>' + (me ? 'Level ' + me.level + ' · ' + me.xp + ' XP' : 'Tap to switch') + (p.backedUp ? '' : ' · not saved yet') + '</small></span></button><button class="btn small" data-mv="' + p.id + '" aria-label="Move or save">🔑</button><button class="btn small" data-ed="' + p.id + '" aria-label="Edit">✏️</button></div>'; }).join('');
+  const rows = PLAYERS.map(p => { const me = meCache(p.id); return '<div class="prow' + (p.id === ACTIVE ? ' on' : '') + '"><button class="pn" data-sw="' + p.id + '">' + avatarHtml(p.avatar, 44) + '<span style="min-width:0">' + esc(p.name) + (p.id === ACTIVE ? ' ✓' : '') + '<small>' + (me ? 'Level ' + me.level + ' · ' + me.xp + ' XP' : 'Tap to switch') + (p.backedUp ? '' : ' · not saved yet') + '</small></span></button><button class="btn small" data-mv="' + p.id + '" aria-label="Move or save">🔑</button><button class="btn small" data-ed="' + p.id + '" aria-label="Edit">✏️</button></div>'; }).join('');
   openSheet('<h2>Who’s stacking?</h2>' + (rows || '<p class="muted">No players yet. A player gets on the leaderboard, earns trophies and levels, and keeps their times safe online.</p>') +
     '<div class="prow' + (ACTIVE ? '' : ' on') + '"><button class="pn" data-sw="">' + '<span class="av" style="width:44px;height:44px;align-items:center;font-size:22px">👤</span><span>Guest' + (ACTIVE ? '' : ' ✓') + '<small>Times stay on this phone only</small></span></button></div>' +
     '<div class="sheetbtns"><button class="btn main" id="plNew">+ New player</button><button class="btn" id="plAdd">Add from code</button></div>' +
@@ -162,15 +162,15 @@ async function importKey(text) {
 const swatch = c => '<span style="display:block;width:100%;height:100%;border-radius:10px;background:' + c + '"></span>';
 const ED_ROWS = [
   ['body', 'Body', BODIES.map(b => [b[0], b[1]])],
-  ['skin', 'Skin', SKIN.map((c, i) => [i, swatch(c[1]), 1])],
+  ['skin', 'Skin', SKIN.map((c, i) => [i, swatch(c[1]), 1, c[0]])],
   ['hairStyle', 'Hair', HAIR_STYLES.map(h => [h[0], h[1]])],
-  ['hairColor', 'Hair colour', HAIRC.map((c, i) => [i, swatch(c[1]), 1])],
-  ['eyes', 'Eyes', EYEC.map((c, i) => [i, swatch(c[1]), 1])],
+  ['hairColor', 'Hair colour', HAIRC.map((c, i) => [i, swatch(c[1]), 1, c[0]])],
+  ['eyes', 'Eyes', EYEC.map((c, i) => [i, swatch(c[1]), 1, c[0]])],
   ['glasses', 'Glasses', GLASS_STYLES.map(g => [g[0], g[1]])],
   ['acc', 'Hat & extras', ACC_STYLES.map(a => [a[0], a[1]])],
-  ['accColor', 'Extras colour', TOPC.map((c, i) => [i, swatch(c[1]), 1])],
+  ['accColor', 'Extras colour', TOPC.map((c, i) => [i, swatch(c[1]), 1, c[0]])],
   ['top', 'Top', TOP_STYLES.map(t => [t[0], t[1]])],
-  ['topColor', 'Top colour', TOPC.map((c, i) => [i, swatch(c[1]), 1])],
+  ['topColor', 'Top colour', TOPC.map((c, i) => [i, swatch(c[1]), 1, c[0]])],
   ['freckles', 'Freckles', [[false, 'No'], [true, 'Yes']]]
 ];
 function editPlayer(p) {
@@ -183,7 +183,7 @@ function editPlayer(p) {
     '<label for="edName">Name</label><input class="txt" id="edName" maxlength="16" autocomplete="off" value="' + esc(p ? p.name : '') + '" placeholder="First name or nickname">' +
     '<p class="muted" style="font-size:12px;margin-top:4px">Shown on the leaderboard. No last names, please.</p>' +
     '<div class="sheetbtns" style="margin-top:8px"><button class="btn small" id="edRnd">🎲 Random look</button></div>' +
-    ED_ROWS.map(([k, label, opts]) => '<div class="ed-row"><b>' + label + '</b><div class="opts">' + opts.map(o => '<button class="opt' + (o[2] ? ' sw' : '') + (isLocked(k, o[0]) ? ' lk' : '') + '" data-k="' + k + '" data-v="' + esc(JSON.stringify(o[0])) + '">' + o[1] + '</button>').join('') + '</div></div>').join('') +
+    ED_ROWS.map(([k, label, opts]) => '<div class="ed-row"><b>' + label + '</b><div class="opts">' + opts.map(o => '<button class="opt' + (o[2] ? ' sw' : '') + (isLocked(k, o[0]) ? ' lk' : '') + '" data-k="' + k + '" data-v="' + esc(JSON.stringify(o[0])) + '"' + (o[3] ? ' aria-label="' + esc(o[3]) + '"' : '') + '>' + o[1] + '</button>').join('') + '</div></div>').join('') +
     '<div class="sheetbtns"><button class="btn" id="edNo">Cancel</button><button class="btn main" id="edGo">' + (p ? 'Save' : 'Create player') + '</button></div>' + (p ? '' : '<p class="muted" style="font-size:12px;margin-top:10px">Some colours and items are locked. Earn trophies to unlock them.</p>'),
     box => {
       const paint = () => {
