@@ -13,20 +13,21 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=__BUILD__">
 <title>StackPulse</title>
 <style>
-:root{--bg:#0b0820;--card:#17123a;--card2:#211a50;--line:#2e2668;--text:#fff;--muted:#a9a3d6;--pink:#ff3d84;--blue:#2f7bff;--cyan:#39e6ff;--yellow:#ffd23f;--green:#2ee87a;--red:#ff4d5e;--safeB:env(safe-area-inset-bottom,0px);--safeT:env(safe-area-inset-top,0px)}
+:root{--bg:#0b0820;--card:#17123a;--card2:#211a50;--line:#2e2668;--text:#fff;--muted:#a9a3d6;--pink:#ff3d84;--blue:#2f7bff;--blueD:#1f63e6;--cyan:#39e6ff;--yellow:#ffd23f;--green:#2ee87a;--red:#ff4d5e;--safeB:env(safe-area-inset-bottom,0px);--safeT:env(safe-area-inset-top,0px);--safeL:env(safe-area-inset-left,0px);--safeR:env(safe-area-inset-right,0px)}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;background:var(--bg);color:var(--text);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Rounded","Segoe UI",Roboto,system-ui,sans-serif;overscroll-behavior:none}
 body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
 button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
 .app{display:flex;flex-direction:column;height:100%;padding-top:var(--safeT)}
-.screen{display:none;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px 14px 20px}
+.screen{display:none;flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px calc(14px + var(--safeR)) 20px calc(14px + var(--safeL))}
 .screen.on{display:flex;flex-direction:column}
+.screen>*{flex-shrink:0}   /* or a long list squashes the format row to a thin strip */
 .muted{color:var(--muted)}
-h2{font-size:22px;font-weight:800;margin:6px 0 10px}
+h2{font-size:22px;font-weight:800;margin:6px 0 10px;overflow-wrap:anywhere}
 h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;margin:18px 0 8px}
 /* header */
-.top{display:flex;align-items:center;gap:10px;padding:8px 14px 0}
-.logo{font-weight:900;font-size:20px;letter-spacing:-.02em}
+.top{display:flex;align-items:center;gap:10px;padding:8px calc(14px + var(--safeR)) 0 calc(14px + var(--safeL))}
+.logo{flex:0 0 auto;font-weight:900;font-size:20px;letter-spacing:-.02em}
 .logo b{background:linear-gradient(90deg,var(--pink),var(--yellow));-webkit-background-clip:text;background-clip:text;color:transparent}
 .top .sp{flex:1}
 .ver{font-size:12px;color:var(--muted)}
@@ -39,16 +40,14 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .chip.on small{color:#ffe3ee}
 /* timer */
 #scr-timer{padding-bottom:0}
-#scr-timer>*{flex-shrink:0}
-#scr-timer>.stage{flex-shrink:1}
-.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:150px;text-align:center}
+.stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:150px;padding-bottom:4px;text-align:center}
 #status{font-size:18px;font-weight:700;color:var(--muted);min-height:26px}
-#time{font-size:clamp(64px,22vw,150px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.05;transition:color .1s}
+#time{font-size:clamp(64px,22vw,150px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.05;white-space:nowrap;transition:color .1s}
 #time.hold{color:var(--red)}
 #time.ready{color:var(--green)}
 #time.run{color:#fff}
 #time.done{color:var(--yellow)}
-#sub{font-size:15px;color:var(--muted);min-height:22px;font-variant-numeric:tabular-nums}
+#sub{font-size:15px;color:var(--muted);min-height:22px;text-wrap:balance;font-variant-numeric:tabular-nums}
 #pb{display:none;margin-top:6px;padding:6px 14px;border-radius:16px;background:linear-gradient(90deg,var(--yellow),#ff9f1c);color:#2a1600;font-weight:900;font-size:15px;animation:pop .5s ease}
 #pb.on{display:inline-block}
 #warn{display:none;margin-top:6px;color:var(--yellow);font-size:14px;font-weight:700}
@@ -58,13 +57,14 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .btn{min-height:48px;padding:0 18px;border-radius:14px;background:var(--card2);border:2px solid var(--line);font-weight:800;font-size:16px}
 .btn.main{background:linear-gradient(135deg,var(--blue),var(--cyan));border-color:transparent;color:#03122e;min-width:130px}
 .btn.on{background:var(--yellow);color:#2a1600;border-color:transparent}
-.btn.small{min-height:44px;font-size:15px;padding:0 14px}
+.btn.small{flex:0 0 auto;min-height:44px;font-size:15px;padding:0 14px}
 .acts .btn[hidden]{display:none}
 .pads{display:flex;gap:12px;padding:8px 0 calc(10px + var(--safeB))}
 .pad{flex:1;height:min(30vh,230px);height:min(28dvh,230px);min-height:120px;border-radius:26px;background:var(--card);border:3px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;color:var(--muted);touch-action:none;transition:background .08s,border-color .08s,transform .08s}
 .pad svg{width:64px;height:64px;opacity:.85}
 .pad.down{background:#3a1030;border-color:var(--red);color:#fff;transform:scale(.98)}
 .pad.down.ready{background:#0d3a22;border-color:var(--green)}
+#scr-timer.done #nudge{display:none}   /* room for the best-time badge and the buttons, without moving the pads */
 .pads.locked .pad{opacity:.45}
 #recent{display:flex;gap:6px;justify-content:center;flex-wrap:wrap;font-size:14px;color:var(--muted);min-height:20px;font-variant-numeric:tabular-nums}
 #recent span{background:var(--card);padding:3px 9px;border-radius:10px}
@@ -75,9 +75,9 @@ body.running #cover{display:block}
 body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
 /* cards & lists */
 .card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .stat{background:var(--card);border:2px solid var(--line);border-radius:16px;padding:10px 6px;text-align:center}
-.stat b{display:block;font-size:22px;font-weight:900;font-variant-numeric:tabular-nums}
+.stat b{display:block;font-size:clamp(16px,5.4vw,22px);font-weight:900;font-variant-numeric:tabular-nums}
 .stat span{font-size:12px;color:var(--muted);font-weight:700}
 .row{display:flex;align-items:center;gap:10px;min-height:52px;padding:6px 4px;border-bottom:1px solid var(--line)}
 .row:last-child{border-bottom:0}
@@ -88,14 +88,15 @@ body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
 .tag.pb{background:var(--yellow);color:#2a1600}
 .empty{text-align:center;color:var(--muted);padding:30px 10px}
 /* settings */
-.set{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--line)}
+.set{display:flex;flex-wrap:wrap;align-items:center;gap:10px;min-height:56px;padding:6px 0;border-bottom:1px solid var(--line)}
 .set:last-child{border-bottom:0}
-.set .l{flex:1}
+.set .l{flex:1 1 150px}
+.set .seg{margin-left:auto}
 .set .l b{display:block;font-size:16px}
 .set .l small{color:var(--muted);font-size:13px}
-.seg{display:flex;background:var(--card2);border-radius:12px;padding:3px;gap:3px}
-.seg button{min-height:40px;padding:0 10px;border-radius:9px;font-weight:800;font-size:14px;color:var(--muted)}
-.seg button.on{background:var(--blue);color:#fff}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--card2);border-radius:12px;padding:3px;gap:3px}
+.seg button{min-width:46px;min-height:44px;padding:0 10px;border-radius:9px;font-weight:800;font-size:14px;color:var(--muted)}
+.seg button.on{background:var(--blueD);color:#fff}
 .item{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;text-align:left;border-bottom:1px solid var(--line);padding:6px 0}
 .item:last-child{border-bottom:0}
 .item .ic{font-size:22px;width:30px;text-align:center}
@@ -103,10 +104,10 @@ body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
 .item small{color:var(--muted);font-size:13px}
 .verline{text-align:center;color:var(--muted);font-size:13px;margin:14px 0 6px}
 /* who is stacking */
-.who{display:flex;align-items:center;gap:8px;min-height:44px;padding:2px 12px 2px 4px;border-radius:24px;background:var(--card);border:2px solid var(--line);font-weight:800;font-size:15px;max-width:60vw}
+.who{display:flex;align-items:center;gap:8px;min-height:44px;padding:2px 12px 2px 4px;border-radius:24px;background:var(--card);border:2px solid var(--line);font-weight:800;font-size:15px;max-width:60vw;min-width:0}
 .who svg,.av svg{display:block}
-.who .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.who .lv{font-size:11px;font-weight:900;background:var(--blue);border-radius:8px;padding:1px 6px}
+.who .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.who .lv{font-size:11px;font-weight:900;white-space:nowrap;background:var(--blueD);border-radius:8px;padding:1px 6px}
 .av{width:40px;height:40px;border-radius:50%;background:linear-gradient(160deg,#3a2e86,#1d1650);overflow:hidden;flex:0 0 auto;display:flex;align-items:flex-end;justify-content:center}
 .av.big{width:110px;height:110px}
 .nudge{display:flex;align-items:center;gap:6px;flex-shrink:0;margin:2px 0 4px;border-radius:14px;background:#2a1d0b;border:2px solid #6b4b12;color:var(--yellow);font-weight:800;font-size:14px}
@@ -116,10 +117,9 @@ body.running .tabs,body.running .top,body.running .fmts{visibility:hidden}
 body.running .nudge{visibility:hidden}
 /* board */
 .seg.wide{margin:2px 0 10px}
-.seg.wide button{flex:1}
 .frbar{display:flex;gap:8px;margin:0 0 10px}
 .frbar[hidden]{display:none}
-.frbar .btn{flex:1}
+.frbar .btn{flex:1 1 0;min-width:0;padding:0 8px}
 .fcode{font-size:38px;font-weight:900;letter-spacing:.18em;text-align:center;margin:8px 0 4px;font-variant-numeric:tabular-nums;-webkit-user-select:all;user-select:all}
 input.txt.code{text-transform:uppercase;letter-spacing:.2em;font-weight:900;text-align:center;font-size:22px}
 .brow{display:flex;align-items:center;gap:10px;min-height:56px;padding:6px 8px;border-radius:14px}
@@ -149,11 +149,11 @@ input.txt.code{text-transform:uppercase;letter-spacing:.2em;font-weight:900;text
 .prog i{display:block;height:100%;background:var(--blue)}
 /* players sheet + editor */
 .prow{display:flex;align-items:center;gap:10px;min-height:60px;border-bottom:1px solid var(--line)}
-.prow .pn{flex:1;text-align:left;display:flex;align-items:center;gap:10px;min-height:56px;font-weight:800}
+.prow .pn{flex:1;min-width:0;overflow-wrap:anywhere;text-align:left;display:flex;align-items:center;gap:10px;min-height:56px;font-weight:800}
 .prow .pn small{display:block;color:var(--muted);font-weight:600;font-size:12px}
 .prow.on .pn{color:var(--cyan)}
 /* the avatar stays in view at the top while the options scroll under it */
-.ed-prev{display:flex;justify-content:center;position:sticky;top:-18px;z-index:3;margin:-18px -16px 8px;padding:12px 0 10px;background:var(--card);border-bottom:2px solid var(--line);box-shadow:0 8px 14px -10px #000c}
+.ed-prev{display:flex;justify-content:center;position:sticky;top:-18px;z-index:3;margin:0 -16px 8px;padding:12px 0 10px;background:var(--card);border-bottom:2px solid var(--line);box-shadow:0 8px 14px -10px #000c}
 .ed-row{margin:10px 0}
 .ed-row>b{display:block;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px}
 .opts{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;scrollbar-width:none}
@@ -165,30 +165,30 @@ input.txt.code{text-transform:uppercase;letter-spacing:.2em;font-weight:900;text
 .opt.lk::after{content:'🔒';position:absolute;right:-4px;top:-6px;font-size:13px}
 input.txt{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:17px;padding:0 12px}
 /* earned pop-up */
-#pop{position:fixed;left:50%;top:calc(14px + var(--safeT));transform:translate(-50%,-160%);z-index:90;background:linear-gradient(135deg,#ffd23f,#ff9f1c);color:#2a1600;border-radius:18px;padding:10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px #0009;transition:transform .35s cubic-bezier(.2,1.4,.4,1);max-width:92vw}
+#pop{position:fixed;left:50%;top:calc(14px + var(--safeT));transform:translate(-50%,-160%);z-index:90;background:linear-gradient(135deg,#ffd23f,#ff9f1c);color:#2a1600;border-radius:18px;padding:10px 16px;display:flex;gap:10px;align-items:center;box-shadow:0 10px 30px #0009;transition:transform .35s cubic-bezier(.2,1.4,.4,1);width:max-content;max-width:min(92vw,420px);pointer-events:none}
 #pop:empty{display:none}   /* its bottom edge used to peek in at the top of the screen */
 #pop.on{transform:translate(-50%,0)}
 #pop .pi{font-size:30px}
 #pop b{display:block;font-size:16px}
 #pop small{font-size:13px;font-weight:700}
 /* tabs */
-.tabs{display:flex;background:#100b2b;border-top:2px solid var(--line);padding-bottom:var(--safeB)}
+.tabs{display:flex;padding-left:var(--safeL);padding-right:var(--safeR);background:#100b2b;border-top:2px solid var(--line);padding-bottom:var(--safeB)}
 .tabs button{flex:1;min-width:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:800;color:var(--muted)}
 .tabs button i{font-style:normal;font-size:22px}
 .tabs button.on{color:#fff}
 /* update banner, toast, sheet */
-#upd{position:fixed;left:12px;right:12px;bottom:calc(70px + var(--safeB));z-index:60;display:none;align-items:center;gap:10px;background:linear-gradient(135deg,var(--blue),#6a47ff);border-radius:16px;padding:10px 12px;font-weight:800;box-shadow:0 8px 30px #0008}
+#upd{position:fixed;left:calc(12px + var(--safeL));right:calc(12px + var(--safeR));bottom:calc(70px + var(--safeB));z-index:60;display:none;align-items:center;gap:10px;background:linear-gradient(135deg,var(--blue),#6a47ff);border-radius:16px;padding:10px 12px;font-weight:800;box-shadow:0 8px 30px #0008}
 #upd.on{display:flex}
 #upd span{flex:1}
 #upd button{min-height:44px;padding:0 14px;border-radius:12px;background:#fff;color:#1b1250;font-weight:900}
-#toast{position:fixed;left:50%;bottom:calc(140px + var(--safeB));transform:translateX(-50%);z-index:80;background:#fff;color:#140e35;font-weight:800;padding:12px 18px;border-radius:14px;display:none;max-width:90vw;text-align:center;box-shadow:0 8px 30px #0008}
+#toast{position:fixed;left:50%;bottom:calc(140px + var(--safeB));transform:translateX(-50%);z-index:80;background:#fff;color:#140e35;font-weight:800;padding:12px 18px;border-radius:14px;display:none;width:max-content;max-width:min(90vw,420px);pointer-events:none;text-align:center;box-shadow:0 8px 30px #0008}
 #sheet{position:fixed;inset:0;z-index:70;background:#000a;display:none;align-items:flex-end;justify-content:center}
 #sheet.on{display:flex}
 #sheetBox{width:100%;max-width:560px;max-height:88vh;overflow-y:auto;background:var(--card);border-radius:22px 22px 0 0;padding:18px 16px calc(18px + var(--safeB));-webkit-user-select:text;user-select:text}
 #sheetBox label{display:block;font-weight:800;margin:12px 0 6px}
 textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:#fff;font:inherit;font-size:16px;padding:10px}
 .sheetbtns{display:flex;gap:10px;margin-top:14px}
-.sheetbtns .btn{flex:1}
+.sheetbtns .btn{flex:1 1 0;min-width:0;padding:0 8px}
 /* first-time welcome card (wl- names only, so nothing clashes) */
 .welcome{display:none;position:fixed;inset:0;z-index:65;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--bg);color:var(--text);padding:calc(var(--safeT) + 24px) calc(18px + env(safe-area-inset-right,0px)) calc(var(--safeB) + 20px) calc(18px + env(safe-area-inset-left,0px))}
 .welcome.on{display:block}
@@ -222,10 +222,23 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   .acts{grid-area:acts;margin:4px 0}
   #recent{grid-area:recent;padding-bottom:4px}
   #time{font-size:min(24vh,110px)}
-  .chip{min-height:40px;padding:0 12px;font-size:15px}
+  #scr-timer.done #time{font-size:min(18vh,80px)}
+  #upd{bottom:calc(56px + var(--safeB))}
+  #toast{bottom:calc(60px + var(--safeB))}
+  .chip{padding:0 12px;font-size:15px}
   .tabs button{min-height:46px}
   #nudge{display:none}
 }
+@media (orientation:landscape) and (max-height:350px){ #recent,#scr-timer.done #status{display:none} #scr-timer.done #time{font-size:13vh} .stage{padding-bottom:0} #sub{font-size:12.5px} #pb{margin-top:2px;padding:3px 12px} #warn{margin-top:0;font-size:13px} .acts{margin:2px 0} }   /* Safari on its side: the Reset button says it already */
+/* short phones held upright (an iPhone SE, or Safari's bars showing): everything on the timer screen still fits */
+@media (orientation:portrait) and (max-height:620px){
+  #scr-timer{padding-top:6px}
+  #time{font-size:min(18vw,64px)}
+  .stage{min-height:120px}
+  .pad{min-height:100px;height:min(20dvh,120px)}
+  .pads{padding-top:6px}
+}
+@media (max-width:360px){ .acts{gap:6px} .acts .btn{padding:0 13px} .btn.main{min-width:100px} }
 </style>
 </head>
 <body>
@@ -344,7 +357,7 @@ function fmtMs(ms, dec) {
   if (ms === Infinity) return 'DNF';
   if (ms == null || isNaN(ms)) return '—';
   dec = dec == null ? 3 : dec;
-  const s = ms / 1000;
+  const k = 10 ** (3 - dec), s = Math.round(ms / k) * k / 1000;   // round first, or 9:59.999 shows as 9:60.00
   if (s < 60) return s.toFixed(dec);
   const m = Math.floor(s / 60), r = s - m * 60;
   return m + ':' + (r < 10 ? '0' : '') + r.toFixed(dec);
@@ -380,11 +393,17 @@ function beep(freq, dur, vol) {
 const T = { state: 'idle', t0: 0, ms: 0, holdTimer: 0, raf: 0, last: null, stopArmed: 0 };
 const down = { L: new Set(), R: new Set() };   // pointer ids on each pad
 const bothDown = () => down.L.size > 0 && down.R.size > 0;
+/* the big time: shrinks to fit when it gets long (a minute or more) or the phone turns */
+function fitTime() { const t = $('time'), room = t.parentElement.clientWidth; t.style.fontSize = ''; if (room && t.offsetWidth > room) t.style.fontSize = Math.floor(parseFloat(getComputedStyle(t).fontSize) * room / t.offsetWidth) + 'px'; }
+function showTime(s) { const t = $('time'), n = t.textContent.length; t.textContent = s; if (s.length !== n) fitTime(); }
+new ResizeObserver(fitTime).observe($('time').parentElement);
+addEventListener('resize', () => { ['fmts', 'bfmts', 'tfmts'].forEach(id => showPicked($(id))); });
 function setState(st) {
   T.state = st;
   const time = $('time');
   time.className = { hold: 'hold', ready: 'ready', running: 'run', done: 'done' }[st] || '';
   document.body.classList.toggle('running', st === 'running' && S.stop === 'tap');
+  $('scr-timer').classList.toggle('done', st === 'done'); fitTime();
   $('pads').classList.toggle('locked', st === 'done' && !S.auto);
   $('padL').classList.toggle('ready', st === 'ready'); $('padR').classList.toggle('ready', st === 'ready');
   const msg = {
@@ -420,14 +439,14 @@ function padsChanged() {
 }
 function start() {
   T.t0 = performance.now(); T.last = null; setState('running');
-  const tick = () => { if (T.state !== 'running') return; $('time').textContent = fmtMs(performance.now() - T.t0, 2); T.raf = requestAnimationFrame(tick); };
+  const tick = () => { if (T.state !== 'running') return; showTime(fmtMs(performance.now() - T.t0, 2)); T.raf = requestAnimationFrame(tick); };
   T.raf = requestAnimationFrame(tick);
 }
 function stop(at) {
   if (T.state !== 'running') return;
   const ms = Math.max(0, Math.round((at || performance.now()) - T.t0));
   cancelAnimationFrame(T.raf);
-  T.ms = ms; $('time').textContent = fmtMs(ms);
+  T.ms = ms; showTime(fmtMs(ms));
   beep(1320, 0.18, 0.3);
   const f = fmtById(S.fmt);
   const prev = bestOf(timesFor(f.id));
@@ -443,7 +462,7 @@ function stop(at) {
 }
 function reset() {
   clearTimeout(T.holdTimer); cancelAnimationFrame(T.raf);
-  T.last = null; $('time').textContent = fmtMs(0);
+  T.last = null; showTime(fmtMs(0));
   if (typeof syncSoon === 'function') syncSoon();
   $('pb').textContent = '⭐ New personal best!';
   setState('idle');
@@ -491,7 +510,7 @@ $('dnfBtn').onclick = () => { if (!T.last) return; T.last.dnf = !T.last.dnf; T.l
 $('delBtn').onclick = () => { if (!T.last) return; if (T.last.up) { toast('Already sent to the board'); return; } TIMES = TIMES.filter(r => r !== T.last); saveTimes(); T.last = null; toast('Time removed'); reset(); renderTimerInfo(); };
 function showLast() {
   const r = T.last;
-  $('time').textContent = r.dnf ? 'DNF' : fmtMs(total(r)) + (r.pen ? '+' : '');
+  showTime(r.dnf ? 'DNF' : fmtMs(total(r)) + (r.pen ? '+' : ''));
   $('penBtn').classList.toggle('on', !!r.pen); $('dnfBtn').classList.toggle('on', !!r.dnf);
   $('pb').classList.remove('on');
   setState('done'); renderTimerInfo();
@@ -502,14 +521,17 @@ function renderFormats(el, cur, onPick) {
   el.innerHTML = FORMATS.map(f => '<button class="chip' + (f.id === cur ? ' on' : '') + '" data-f="' + f.id + '">' + f.name + ' <small>' + f.cups + '</small></button>').join('');
   el.querySelectorAll('.chip').forEach(b => b.onclick = () => onPick(b.dataset.f));
   /* the row is wider than a phone: keep the picked chip on screen, with a bit of its neighbour showing */
+  showPicked(el);
+}
+function showPicked(el) {
   const on = el.querySelector('.chip.on');
   if (on && el.clientWidth) { const a = el.getBoundingClientRect(), c = on.getBoundingClientRect(), peek = 28; if (c.left < a.left + peek) el.scrollLeft -= a.left + peek - c.left; else if (c.right > a.right - peek) el.scrollLeft += c.right - a.right + peek; }
 }
 function renderTimerInfo() {
   renderFormats($('fmts'), S.fmt, f => { if (T.state === 'running') return; S.fmt = f; saveS(); reset(); renderTimerInfo(); });
   const list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
-  $('sub').textContent = list.length ? 'Best ' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg of 5 ' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + ' run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
-  const last = list.slice(-5).reverse();
+  $('sub').textContent = list.length ? 'Best\u00a0' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg\u00a0of\u00a05\u00a0' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + '\u00a0run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
+  const last = list.slice(list.slice(-5).some(r => r.ms >= 60000) ? -3 : -5).reverse();   // long times: three fit on one line
   $('recent').innerHTML = last.map(r => '<span' + (b && r === b ? ' class="best"' : '') + '>' + (r.dnf ? 'DNF' : fmtMs(total(r), 2) + (r.pen ? '+' : '')) + '</span>').join('');
   if (T.last) { $('penBtn').classList.toggle('on', !!T.last.pen); $('dnfBtn').classList.toggle('on', !!T.last.dnf); }
 }
@@ -576,7 +598,7 @@ function go(s) {
   if (T.state === 'running') return;
   document.querySelectorAll('.screen').forEach(x => x.classList.toggle('on', x.id === 'scr-' + s));
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.s === s));
-  if (s === 'timer') renderTimerInfo();
+  if (s === 'timer') { renderTimerInfo(); fitTime(); }
   if (s === 'times') renderTimes();
   if (s === 'board') renderBoard();
   if (s === 'trophies') renderTrophies();
