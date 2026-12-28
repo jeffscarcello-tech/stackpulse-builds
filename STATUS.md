@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261228f (v0.15) | l9 (deployed Dec 28) |
-| Live | https://stackpulse.shotpulse.app | stk-20261228e (v0.14) | l8 (deployed Dec 28) |
+| Live | https://stackpulse.shotpulse.app | stk-20261228f (v0.15) | l9 (deployed Dec 28) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -29,7 +29,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.12 (stk-20261228c, loader l7, live Dec 28 with Jeff's yes): Alpha Rizzler slowed to 3 seconds in 3-3-3 (was 2), the other bots slowed so he stays the fastest, and ZAP-9000 now unlocks with a 3-6-3 under 6 seconds (was 4).
 - v0.13 (stk-20261228d, loader l8, live Dec 28 as part of v0.14): friends, second round (Jeff's ask). A typed code now only ASKS; the other player says yes (number on the Board tab, tip on the timer), so a passed-on code or a removed friend can't get in. "Who sees me" on the Friends board: an On/Off per friend for "Can see my scores", and one for the Everyone board. Friends can race on runs, XP, trophies and bots beaten as well as times, and tapping a friend compares the two side by side. A refusal or a hidden friend is never announced to the other child. Friends made before v0.13 stay friends with scores showing. Going live: loader l8 on `stackpulse` FIRST, then live/ files (with an older loader the new screens get errors).
 - v0.14 (stk-20261228e, same loader l8 as v0.13, live Dec 28 with Jeff's yes): Jeff's ask: the bot is drawn stacking its cups live during a race (source/botscene.js), and the exact time to beat shows on the opponent list, before the start and during the race.
-- v0.15 (stk-20261228f, loader l9, test site first; Jeff said Dec 28 to go live when done): Turbo Tess unlocks with 5 bot wins in a row (Hot streak trophy) instead of a 3-day streak; anyone who has the 3-day streak trophy keeps her. Every race's time to beat is at least 2% different from the last one, and opening the bot list gives new times.
+- v0.15 (stk-20261228f, loader l9, live Dec 28 with Jeff's yes): Turbo Tess unlocks with 5 bot wins in a row (Hot streak trophy) instead of a 3-day streak; anyone who has the 3-day streak trophy keeps her. Every race's time to beat is at least 2% different from the last one, and opening the bot list gives new times.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
