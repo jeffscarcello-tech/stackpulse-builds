@@ -55,7 +55,9 @@ export const ACH = [
   { id: 'ao5_333_4', icon: '🎚', name: 'Steady 3-3-3', desc: 'Average of 5 under 4 seconds in 3-3-3', xp: 100, test: st => st.ao5 && st.ao5['333'] != null && st.ao5['333'] < 4000, prog: st => [st.ao5 && st.ao5['333'] != null && st.ao5['333'] < 4000 ? 1 : 0, 1] },
   Object.assign({ id: 'top10', icon: '🥉', name: 'Top 10', desc: 'Reach the top 10 on an all-time board', xp: 150 }, rankAny(10)),
   Object.assign({ id: 'top3', icon: '🥈', name: 'Podium', desc: 'Reach the top 3 on an all-time board', xp: 300 }, rankAny(3)),
-  Object.assign({ id: 'rank1', icon: '👑', name: 'Number one', desc: 'Hold first place on an all-time board', xp: 500 }, rankAny(1))
+  Object.assign({ id: 'rank1', icon: '👑', name: 'Number one', desc: 'Hold first place on an all-time board', xp: 500 }, rankAny(1)),
+  Object.assign({ id: 'fmt_66', icon: '🔷', name: '6-6', desc: 'Log a 6-6 time', xp: 25 }, fmtTry('66')),
+  Object.assign({ id: 'fmt_1101', icon: '🗼', name: '1-10-1', desc: 'Log a 1-10-1 time', xp: 25 }, fmtTry('1101'))
 ];
 
 /* XP: every run counts, clean runs and new bests count more. Level 2 needs 200 XP, and each level after needs 100 more than the one before. */

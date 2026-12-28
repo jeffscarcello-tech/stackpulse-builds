@@ -60,7 +60,8 @@ async def run(b, w, h, tag):
         await pg.screenshot(path=f'{OUT}/board_{f}_{w}.png')
     ok(await pg.evaluate("[...document.querySelectorAll('#bfmts .chip')].map(b => b.dataset.f).join()") == '333,363,66,1101,cyc', f'{w}px: board formats')
     await pg.evaluate("window.__STK.go('trophies')"); await pg.wait_for_timeout(800)
-    t = await pg.text_content('#trophies'); ok('Level' in t and 'First stack' in t and 'Still to earn' in t, f'{w}px: trophies screen')
+    t = await pg.text_content('#trophies'); ok(all('Log a ' + n + ' time' in t.split('Still to earn')[0] for n in ('6-6', '1-10-1')), f'{w}px: 6-6 and 1-10-1 trophies are under Earned')
+    ok('Level' in t and 'First stack' in t and 'Still to earn' in t, f'{w}px: trophies screen')
     await pg.screenshot(path=f'{OUT}/trophies_{w}.png', full_page=True)
     over = await pg.evaluate("document.documentElement.scrollWidth > innerWidth"); ok(not over, f'{w}px: trophies fit the width')
     # backup nudge, then move by link into a fresh phone
