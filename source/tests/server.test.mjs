@@ -123,6 +123,7 @@ x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0, 're
   for (const f of BOARD_FORMATS) {
     const min = FORMATS.find(x => x.id === f).min, avg = BOTS.map(b => { let s = 0; for (let i = 0; i < 4000; i++) { const x = botRace(b, f, 'r' + i); assert.ok(Number.isInteger(x.ms) && x.ms > min * 1.2, b.name + ' ' + f + ' ' + x.ms); assert.deepEqual(x, botRace(b, f, 'r' + i)); s += x.ms; } return s / 4000; });
     BOTS.forEach((b, i) => assert.ok(Math.abs(avg[i] / botUsual(b, f) - 1) < 0.12, b.name + ' runs near the time shown'));
+    if (f === '333') assert.equal(botUsual(BOTS[13], f), 3000, 'Alpha: 3 seconds in 3-3-3');
     assert.ok(avg[13] < Math.min(...avg.slice(0, 13)), 'Alpha is the fastest at ' + f);
     // whole-number skill always wins most races against the skill below it
     for (const [hi, lo] of [[2, 1], [3, 2], [4, 3], [9, 4], [11, 9], [13, 11], [14, 13]]) { let w = 0; for (let i = 0; i < 2000; i++) if (botRace(botById(hi), f, 'h' + i).ms < botRace(botById(lo), f, 'l' + i).ms) w++; assert.ok(w > 1100, botById(hi).name + ' beats ' + botById(lo).name + ' ' + w); }

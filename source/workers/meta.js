@@ -113,19 +113,19 @@ export const BOTS = [
   { id: 8, name: 'Cycle Cy', title: 'The Marathon Stacker', s: 6.4, at: { '333': 5.6, 'cyc': 7.6 }, fum: 0.06, wob: 0.06, ach: 'scyc_20', blurb: 'Never forgets a step of the Cycle.', look: L('boy', 7, 'dreads', 0, 1, 'hoodie', 12, { acc: 'cap', accColor: 7 }) },
   { id: 9, name: 'Blitz', title: 'The Lightning Rod', s: 7, fum: 0.07, wob: 0.07, ach: 'bot_5', blurb: 'Done before the thunder.', look: L('boy', 1, 'spiky', 6, 4, 'jersey', 1, { num: 88 }) },
   { id: 10, name: 'Titan Tia', title: 'The Unbreakable', s: 7.5, fum: 0, wob: 0.03, ach: 'clean_20', blurb: 'Never drops a cup. Ever.', look: L('girl', 5, 'braids', 0, 0, 'jersey', 5, { acc: 'headband', accColor: 3, num: 1 }) },
-  { id: 11, name: 'ZAP-9000', title: 'The Stacking Machine', s: 8, fum: 0.03, wob: 0.03, ach: 's363_4', robot: '#ff3d71', blurb: 'Half machine, all speed.' },
+  { id: 11, name: 'ZAP-9000', title: 'The Stacking Machine', s: 8, fum: 0.03, wob: 0.03, ach: 's363_6', robot: '#ff3d71', blurb: 'Half machine, all speed.' },
   { id: 12, name: 'Overlord Orion', title: 'The Overlord', s: 8.6, fum: 0.04, wob: 0.05, ach: 'beat_zap', blurb: 'Rules the stacking table. Almost unbeatable.', look: L('boy', 4, 'undercut', 14, 5, 'hoodie', 8, { glasses: 'sun' }) },
   { id: 13, name: 'NOVA', title: 'The Singularity', s: 9.3, fum: 0.02, wob: 0.03, ach: 'beat_orion', robot: '#39e6ff', blurb: 'Faster than light. Nearly.' },
   { id: 14, name: 'Alpha Rizzler', title: 'The Ultimate Boss', s: 10, fum: 0.05, wob: 0.05, ach: 'alpha_ready', blurb: 'Max speed in every pattern. Zero mercy.', look: L('boy', 2, 'quiff', 6, 4, 'hoodie', 8, { glasses: 'sun', acc: 'crown', accColor: 5 }) }
 ];
 export const botById = id => BOTS.find(b => b.id === id) || null;
-/* usual time in seconds for skill 1, 2, ... 10 in each pattern. Skill 10 sits at the hardest speed trophies (3-3-3 under 2, 3-6-3 under 3, Cycle under 8). */
+/* usual time in seconds for skill 1, 2, ... 10 in each pattern. Skill 10 is Alpha Rizzler: 3 seconds in 3-3-3 (Jeff's pick), everyone else slower. */
 export const BOT_TIMES = {
-  '333': [38, 24, 15, 10, 7, 5, 3.8, 3, 2.4, 2],
-  '363': [48, 31, 19, 13, 9, 6.6, 5, 3.9, 3.2, 2.7],
-  '66': [46, 30, 18.5, 12.5, 8.7, 6.3, 4.8, 3.8, 3.1, 2.6],
-  '1101': [50, 32, 20, 13.5, 9.4, 6.8, 5.2, 4.1, 3.3, 2.8],
-  'cyc': [120, 78, 50, 34, 24, 17.5, 13.5, 10.8, 9, 7.6]
+  '333': [38, 25, 17, 12, 9, 7, 5.6, 4.5, 3.7, 3],
+  '363': [48, 32, 22, 15.5, 11.7, 9.2, 7.4, 6, 4.9, 4],
+  '66': [46, 31, 21, 15, 11.3, 8.9, 7.1, 5.8, 4.75, 3.9],
+  '1101': [50, 33, 23, 16, 12.2, 9.6, 7.7, 6.2, 5.1, 4.2],
+  'cyc': [120, 80, 55, 40, 31, 25, 20.5, 17, 14, 11.5]
 };
 export function botUsual(b, f) {   // ms
   const t = BOT_TIMES[f]; if (!t) return null;
