@@ -14,12 +14,16 @@ export const BOARD_FORMATS = ['333', '363', '66', '1101', 'cyc'];
 export const MAX_RUN_MS = 10 * 60 * 1000;
 
 /* st (player stats the server keeps): runs, days, streak, bestStreak, pbs, best{f:ms}, fmts{f:n}, today (runs today), hr (local hour of this run),
-   ao5{f:ms}, rank{f:n} (best all-time rank), clean (runs in a row with no +2/DNF) */
+   ao5{f:ms}, rank{f:n} (best all-time rank), clean (runs in a row with no +2/DNF),
+   races, raceWins, raceRow (wins in a row now), bestRow, bots{id:wins} */
 const sub = (f, s) => st => st.best && st.best[f] != null && st.best[f] < s * 1000;
 const subP = (f, s) => st => st.best && st.best[f] != null ? [st.best[f] < s * 1000 ? 1 : 0, 1] : [0, 1];
 const cnt = (k, n) => ({ test: st => (st[k] || 0) >= n, prog: st => [Math.min(st[k] || 0, n), n] });
 const fmtTry = f => ({ test: st => (st.fmts && st.fmts[f] || 0) > 0, prog: st => [Math.min(st.fmts && st.fmts[f] || 0, 1), 1] });
 const rankAny = n => ({ test: st => Object.values(st.rank || {}).some(r => r > 0 && r <= n), prog: st => [Object.values(st.rank || {}).some(r => r > 0 && r <= n) ? 1 : 0, 1] });
+const beat = id => ({ test: st => !!(st.bots && st.bots[id]), prog: st => [st.bots && st.bots[id] ? 1 : 0, 1] });
+export const botsBeaten = st => Object.values(st.bots || {}).filter(n => n > 0).length;
+const beatenBefore = st => botsBeaten(st) - (st.bots && st.bots[14] ? 1 : 0);   // everyone except Alpha Rizzler
 
 export const ACH = [
   Object.assign({ id: 'first_run', icon: '🥤', name: 'First stack', desc: 'Finish your first timed run', xp: 25 }, cnt('runs', 1)),
@@ -57,7 +61,15 @@ export const ACH = [
   Object.assign({ id: 'top3', icon: '🥈', name: 'Podium', desc: 'Reach the top 3 on an all-time board', xp: 300 }, rankAny(3)),
   Object.assign({ id: 'rank1', icon: '👑', name: 'Number one', desc: 'Hold first place on an all-time board', xp: 500 }, rankAny(1)),
   Object.assign({ id: 'fmt_66', icon: '🔷', name: '6-6', desc: 'Log a 6-6 time', xp: 25 }, fmtTry('66')),
-  Object.assign({ id: 'fmt_1101', icon: '🗼', name: '1-10-1', desc: 'Log a 1-10-1 time', xp: 25 }, fmtTry('1101'))
+  Object.assign({ id: 'fmt_1101', icon: '🗼', name: '1-10-1', desc: 'Log a 1-10-1 time', xp: 25 }, fmtTry('1101')),
+  Object.assign({ id: 'bot_1', icon: '🤖', name: 'First victory', desc: 'Win a race against a bot', xp: 25 }, cnt('raceWins', 1)),
+  Object.assign({ id: 'bot_5', icon: '👊', name: 'Bot basher', desc: 'Beat 5 different bots', xp: 100 }, { test: st => botsBeaten(st) >= 5, prog: st => [Math.min(botsBeaten(st), 5), 5] }),
+  Object.assign({ id: 'race_25', icon: '🏁', name: 'Racer', desc: 'Win 25 races against bots', xp: 150 }, cnt('raceWins', 25)),
+  Object.assign({ id: 'race_row5', icon: '🎳', name: 'Hot streak', desc: 'Win 5 bot races in a row', xp: 75 }, cnt('bestRow', 5)),
+  Object.assign({ id: 'beat_zap', icon: '🔌', name: 'Unplugged', desc: 'Beat ZAP-9000', xp: 200 }, beat(11)),
+  Object.assign({ id: 'beat_orion', icon: '🌌', name: 'Overlord down', desc: 'Beat Overlord Orion', xp: 250 }, beat(12)),
+  Object.assign({ id: 'alpha_ready', icon: '⚔️', name: 'Final challenger', desc: 'Beat all 13 other bots', xp: 300 }, { test: st => beatenBefore(st) >= 13, prog: st => [beatenBefore(st), 13] }),
+  Object.assign({ id: 'beat_alpha', icon: '🐺', name: 'Rizz Slayer', desc: 'Beat the Alpha Rizzler', xp: 1000 }, beat(14))
 ];
 
 /* XP: every run counts, clean runs and new bests count more. Level 2 needs 200 XP, and each level after needs 100 more than the one before. */
@@ -78,7 +90,58 @@ export const UNLOCKS = [
   { key: 'glasses', value: 'heart', ach: 'days_10' },// Heart glasses
   { key: 'acc', value: 'phones', ach: 'fmt_cyc' },   // Headphones
   { key: 'acc', value: 'cap', ach: 'runs_100' },     // Cap
-  { key: 'top', value: 'jersey', ach: 'streak_7' }   // Jersey
+  { key: 'top', value: 'jersey', ach: 'streak_7' },  // Jersey
+  { key: 'acc', value: 'crown', ach: 'beat_alpha' }  // Crown
 ];
 export const lockFor = (key, value) => UNLOCKS.find(u => u.key === key && u.value === value) || null;
 export const lookLockedBy = (look, earned) => { for (const u of UNLOCKS) if (look && look[u.key] === u.value && !(earned && earned[u.ach])) return u.ach; return null; };
+
+
+/* ---------- bots to race ----------
+   id is permanent (wins and unlocks point to it): never renumber or reuse one. Listed easiest first.
+   s = skill 1 to 10; at = skill in one pattern when it differs; fum = chance of dropping a cup; wob = how much the time varies;
+   ach = the trophy that unlocks the bot (none = free). */
+const L = (body, skin, hairStyle, hairColor, eyes, top, topColor, more) => Object.assign({ body, skin, hairStyle, hairColor, eyes, glasses: 'none', height: 'average', top, topColor, bottom: 'pants', pants: 2, acc: 'none', accColor: 1, freckles: false, num: 7 }, more || {});
+export const BOTS = [
+  { id: 1, name: 'Sleepy Sam', title: 'The Snoozer', s: 1, fum: 0.15, wob: 0.12, blurb: 'Yawns between cups. Great for your first race.', look: L('boy', 1, 'messy', 2, 4, 'hoodie', 11, { acc: 'beanie', accColor: 6 }) },
+  { id: 2, name: 'Wobbly Wes', title: 'The Cup Dropper', s: 2, fum: 0.4, wob: 0.14, blurb: 'Not slow, just clumsy. Drops a cup a lot.', look: L('boy', 3, 'curly', 5, 3, 'tee', 4, { glasses: 'round', freckles: true }) },
+  { id: 3, name: 'Casual Cleo', title: 'The Chill One', s: 3, fum: 0.12, wob: 0.09, blurb: 'Relaxed and steady. Keeps you honest.', look: L('girl', 4, 'wavy', 1, 2, 'tee', 7, { acc: 'phones', accColor: 0 }) },
+  { id: 4, name: 'Quick Quinn', title: 'The Sprinter', s: 4, fum: 0.12, wob: 0.09, ach: 'runs_10', blurb: 'Light hands and gaining speed.', look: L('girl', 2, 'ponytail', 5, 3, 'jersey', 3, { acc: 'headband', accColor: 0, num: 4 }) },
+  { id: 5, name: 'Pyramid Pete', title: 'The Tower Builder', s: 5, at: { '333': 4.2, '66': 5.8, '1101': 6.2 }, fum: 0.1, wob: 0.08, ach: 'fmt_1101', blurb: 'Loves tall stacks. Weaker at 3-3-3.', look: L('boy', 5, 'flattop', 0, 0, 'hoodie', 4, { glasses: 'square' }) },
+  { id: 6, name: 'Turbo Tess', title: 'The Daredevil', s: 5.6, fum: 0.2, wob: 0.09, ach: 'streak_3', blurb: 'All speed, no brakes. Sometimes crashes.', look: L('girl', 6, 'spacebuns', 10, 1, 'jersey', 6, { num: 99 }) },
+  { id: 7, name: 'Speedy Skye', title: 'The Blur', s: 6, at: { '333': 7.2, 'cyc': 5.2 }, fum: 0.08, wob: 0.07, ach: 's333_5', blurb: 'A blur at 3-3-3. Runs out of puff in the Cycle.', look: L('girl', 0, 'pixie', 11, 4, 'tee', 1, { acc: 'headband', accColor: 9 }) },
+  { id: 8, name: 'Cycle Cy', title: 'The Marathon Stacker', s: 6.4, at: { '333': 5.6, 'cyc': 7.6 }, fum: 0.06, wob: 0.06, ach: 'scyc_20', blurb: 'Never forgets a step of the Cycle.', look: L('boy', 7, 'dreads', 0, 1, 'hoodie', 12, { acc: 'cap', accColor: 7 }) },
+  { id: 9, name: 'Blitz', title: 'The Lightning Rod', s: 7, fum: 0.07, wob: 0.07, ach: 'bot_5', blurb: 'Done before the thunder.', look: L('boy', 1, 'spiky', 6, 4, 'jersey', 1, { num: 88 }) },
+  { id: 10, name: 'Titan Tia', title: 'The Unbreakable', s: 7.5, fum: 0, wob: 0.03, ach: 'clean_20', blurb: 'Never drops a cup. Ever.', look: L('girl', 5, 'braids', 0, 0, 'jersey', 5, { acc: 'headband', accColor: 3, num: 1 }) },
+  { id: 11, name: 'ZAP-9000', title: 'The Stacking Machine', s: 8, fum: 0.03, wob: 0.03, ach: 's363_4', robot: '#ff3d71', blurb: 'Half machine, all speed.' },
+  { id: 12, name: 'Overlord Orion', title: 'The Overlord', s: 8.6, fum: 0.04, wob: 0.05, ach: 'beat_zap', blurb: 'Rules the stacking table. Almost unbeatable.', look: L('boy', 4, 'undercut', 14, 5, 'hoodie', 8, { glasses: 'sun' }) },
+  { id: 13, name: 'NOVA', title: 'The Singularity', s: 9.3, fum: 0.02, wob: 0.03, ach: 'beat_orion', robot: '#39e6ff', blurb: 'Faster than light. Nearly.' },
+  { id: 14, name: 'Alpha Rizzler', title: 'The Ultimate Boss', s: 10, fum: 0.05, wob: 0.05, ach: 'alpha_ready', blurb: 'Max speed in every pattern. Zero mercy.', look: L('boy', 2, 'quiff', 6, 4, 'hoodie', 8, { glasses: 'sun', acc: 'crown', accColor: 5 }) }
+];
+export const botById = id => BOTS.find(b => b.id === id) || null;
+/* usual time in seconds for skill 1, 2, ... 10 in each pattern. Skill 10 sits at the hardest speed trophies (3-3-3 under 2, 3-6-3 under 3, Cycle under 8). */
+export const BOT_TIMES = {
+  '333': [38, 24, 15, 10, 7, 5, 3.8, 3, 2.4, 2],
+  '363': [48, 31, 19, 13, 9, 6.6, 5, 3.9, 3.2, 2.7],
+  '66': [46, 30, 18.5, 12.5, 8.7, 6.3, 4.8, 3.8, 3.1, 2.6],
+  '1101': [50, 32, 20, 13.5, 9.4, 6.8, 5.2, 4.1, 3.3, 2.8],
+  'cyc': [120, 78, 50, 34, 24, 17.5, 13.5, 10.8, 9, 7.6]
+};
+export function botUsual(b, f) {   // ms
+  const t = BOT_TIMES[f]; if (!t) return null;
+  const s = (b.at && b.at[f] || b.s) - 1, i = Math.min(8, Math.floor(s));
+  return Math.round(1000 * (t[i] + (t[i + 1] - t[i]) * (s - i)));
+}
+/* One race. The time comes from the run's own id, so the phone (even offline) and the server always get the same one.
+   Only + - * / here: every browser gives the same answer. drop = ms lost to a dropped cup. */
+export function botRace(b, f, rid) {
+  const usual = botUsual(b, f); if (!usual) return null;
+  let h = 2166136261; for (const c of b.id + ':' + f + ':' + rid) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
+  const rand = () => { h = h + 0x6D2B79F5 | 0; let t = Math.imul(h ^ h >>> 15, 1 | h); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const clean = usual * (1 + b.wob * (rand() + rand() - 1) * 2);
+  const drop = rand() < b.fum ? Math.round(clean * (0.12 + 0.2 * rand())) : 0;
+  return { ms: Math.round(clean) + drop, drop };
+}
+/* XP: a bonus the first time each bot is beaten, a little for every win after that */
+export const XP_WIN = 5;
+export const botXp = b => 20 * Math.round(b.s);

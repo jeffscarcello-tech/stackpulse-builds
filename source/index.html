@@ -41,7 +41,7 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 /* timer */
 #scr-timer{padding-bottom:0}
 .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:150px;padding-bottom:4px;text-align:center}
-#status{font-size:18px;font-weight:700;color:var(--muted);min-height:26px}
+#status{text-wrap:balance;font-size:18px;font-weight:700;color:var(--muted);min-height:26px}
 #time{font-size:clamp(64px,22vw,150px);font-weight:900;font-variant-numeric:tabular-nums;letter-spacing:-.03em;line-height:1.05;white-space:nowrap;transition:color .1s}
 #time.hold{color:var(--red)}
 #time.ready{color:var(--green)}
@@ -59,6 +59,31 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .btn.on{background:var(--yellow);color:#2a1600;border-color:transparent}
 .btn.small{flex:0 0 auto;min-height:44px;font-size:15px;padding:0 14px}
 .acts .btn[hidden]{display:none}
+/* bot races: the button and the bar sit where Reset, +2 and DNF show after a run, so the pads never move */
+.racebtn{display:flex;align-items:center;gap:8px;max-width:100%}
+.racebtn b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.racebtn small{color:var(--cyan);font-size:13px}
+.racebar{display:flex;align-items:center;gap:10px;width:min(100%,360px);min-height:48px;text-align:left}
+.racebar[hidden]{display:none}
+.racebar .rb{flex:1;min-width:0}
+.racebar .rl{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
+.racebar .rl span{color:var(--muted);white-space:nowrap}
+.racebar.fin .rl span{color:var(--yellow)}
+.racebar .rt{height:12px;border-radius:6px;background:var(--card2);overflow:hidden;margin-top:4px}
+.racebar .rt i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--pink),var(--yellow))}
+#scr-timer.won #status{color:var(--green)}
+#scr-timer.lost #status{color:var(--text)}
+.bot{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px;border-radius:16px;border:2px solid transparent;text-align:left}
+.bot:nth-child(odd){background:#140f33}
+.bot.on{border-color:var(--cyan)}
+.bot .bi{flex:1;min-width:0}
+.bot .bi b{display:block;font-size:17px}
+.bot .bi small{display:block;color:var(--muted);font-size:13px;font-weight:600}
+.bot .bi small.win{color:var(--yellow)}
+.bot .sk{flex:0 0 auto;text-align:center;font-size:18px;font-weight:900}
+.bot .sk small{display:block;font-size:11px;color:var(--muted);font-weight:700}
+.bot.lk .av{filter:grayscale(1);opacity:.5}
+.bot.boss{background:linear-gradient(100deg,#3a2606,#3a1030)}
 .pads{display:flex;gap:12px;padding:8px 0 calc(10px + var(--safeB))}
 .pad{flex:1;height:min(30vh,230px);height:min(28dvh,230px);min-height:120px;border-radius:26px;background:var(--card);border:3px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;font-weight:800;color:var(--muted);touch-action:none;transition:background .08s,border-color .08s,transform .08s}
 .pad svg{width:auto;height:min(16dvh,112px);aspect-ratio:106/116;opacity:.9}
@@ -230,8 +255,9 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   .chip{padding:0 12px;font-size:15px}
   .tabs button{min-height:46px}
   #nudge{display:none}
+  body:has(#upd.on) .racebtn{visibility:hidden}   /* the update banner sits right there */
 }
-@media (orientation:landscape) and (max-height:350px){ #recent,#scr-timer.done #status{display:none} #scr-timer.done #time{font-size:13vh} .stage{padding-bottom:0} #sub{font-size:12.5px} #pb{margin-top:2px;padding:3px 12px} #warn{margin-top:0;font-size:13px} .acts{margin:2px 0} }   /* Safari on its side: the Reset button says it already */
+@media (orientation:landscape) and (max-height:350px){ #recent,#scr-timer.done:not(.race) #status,#scr-timer.done.race #sub{display:none} #scr-timer.done #time{font-size:13vh} .stage{padding-bottom:0} #sub{font-size:12.5px} #pb{margin-top:2px;padding:3px 12px} #warn{margin-top:0;font-size:13px} .acts{margin:2px 0} }   /* Safari on its side: the Reset button says it already */
 /* short phones held upright (an iPhone SE, or Safari's bars showing): everything on the timer screen still fits */
 @media (orientation:portrait) and (max-height:620px){
   #scr-timer{padding-top:6px}
@@ -259,6 +285,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
       <div id="warn"></div>
     </div>
     <div class="acts" id="acts">
+      <button class="btn small racebtn" id="raceBtn" hidden></button>
+      <div class="racebar" id="raceBar" hidden></div>
       <button class="btn main" id="resetBtn" hidden>Reset</button>
       <button class="btn small" id="penBtn" hidden>+2</button>
       <button class="btn small" id="dnfBtn" hidden>DNF</button>
@@ -352,7 +380,7 @@ const fmtById = id => FORMATS.find(f => f.id === id) || FORMATS[0];
 const S = Object.assign({ fmt: '333', stop: 'tap', hold: 550, auto: 0, sound: 1, wake: 1 }, LS.get('stk_set', {}));
 const saveS = () => LS.set('stk_set', S);
 
-/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool), p (player id, '' = guest), up (sent to the server) } */
+/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool), b (bot raced, if any), p (player id, '' = guest), up (sent to the server) } */
 let TIMES = LS.get('stk_times', []);
 const saveTimes = () => LS.set('stk_times', TIMES);
 const total = r => r.dnf ? Infinity : r.ms + (r.pen || 0);
@@ -416,10 +444,11 @@ function setState(st) {
     running: S.stop === 'tap' ? 'Tap anywhere to stop' : 'Both hands on the pads to stop',
     done: S.auto ? 'Hands on the pads to go again' : 'Tap Reset to go again'
   }[st];
-  $('status').textContent = msg;
+  $('status').textContent = st === 'done' && raceSay() || msg;
   const showActs = st === 'done' && T.last;
   $('resetBtn').hidden = st !== 'done';
   ['penBtn', 'dnfBtn', 'delBtn'].forEach(id => $(id).hidden = !showActs);
+  paintRace();
   if (st !== 'done') { $('pb').classList.remove('on'); $('warn').classList.remove('on'); }
 }
 function padsChanged() {
@@ -440,9 +469,10 @@ function padsChanged() {
     stop();
   }
 }
+const newRid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made when the run starts: a bot's time comes from it
 function start() {
-  T.t0 = performance.now(); T.last = null; setState('running');
-  const tick = () => { if (T.state !== 'running') return; showTime(fmtMs(performance.now() - T.t0, 2)); T.raf = requestAnimationFrame(tick); };
+  T.t0 = performance.now(); T.last = null; T.rid = newRid(); raceStart(); setState('running');
+  const tick = () => { if (T.state !== 'running') return; const el = performance.now() - T.t0; showTime(fmtMs(el, 2)); raceTick(el); T.raf = requestAnimationFrame(tick); };
   T.raf = requestAnimationFrame(tick);
 }
 function stop(at) {
@@ -453,8 +483,9 @@ function stop(at) {
   beep(1320, 0.18, 0.3);
   const f = fmtById(S.fmt);
   const prev = bestOf(timesFor(f.id));
-  const rec = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), f: f.id, ms, at: Date.now(), pen: 0, dnf: false, p: ACTIVE, up: 0 };
+  const rec = { id: T.rid || newRid(), f: f.id, ms, at: Date.now(), pen: 0, dnf: false, p: ACTIVE, up: 0 };
   if (f.min && ms < f.min) rec.fast = true;
+  if (T.race) rec.b = T.race.bot.id;
   TIMES.push(rec); saveTimes(); T.last = rec;
   T.doneLifted = !bothDown();
   setState('done');
@@ -534,6 +565,7 @@ function renderTimerInfo() {
   renderFormats($('fmts'), S.fmt, f => { if (T.state === 'running') return; S.fmt = f; saveS(); reset(); renderTimerInfo(); });
   const list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
   $('sub').textContent = list.length ? 'Best\u00a0' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg\u00a0of\u00a05\u00a0' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + '\u00a0run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
+  if (raceOf(T.last)) $('sub').textContent = raceSub();
   const last = list.slice(list.slice(-5).some(r => r.ms >= 60000) ? -3 : -5).reverse();   // long times: three fit on one line
   $('recent').innerHTML = last.map(r => '<span' + (b && r === b ? ' class="best"' : '') + '>' + (r.dnf ? 'DNF' : fmtMs(total(r), 2) + (r.pen ? '+' : '')) + '</span>').join('');
   if (T.last) { $('penBtn').classList.toggle('on', !!T.last.pen); $('dnfBtn').classList.toggle('on', !!T.last.dnf); }
@@ -551,7 +583,7 @@ function renderTimes() {
   $('tlist').innerHTML = list.slice().reverse().slice(0, 300).map(r => {
     const d = new Date(r.at);
     return '<div class="row"><div class="t">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + '</div><div class="d">' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) +
-      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Remove">🗑</button></div>';
+      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + (raceWon(r) ? ' <span class="tag">🤖 beat ' + esc(botById(r.b).name) + '</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Remove">🗑</button></div>';
   }).join('');
   $('tlist').querySelectorAll('.x').forEach(btn => btn.onclick = () => {
     const r = TIMES.find(x => x.id === btn.dataset.id); if (!r) return;
@@ -588,7 +620,7 @@ $('resFile').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (d.app !== 'stackpulse' || !Array.isArray(d.times)) throw 0;
     const have = new Set(TIMES.map(r => r.id)); let added = 0;
-    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast, p: String(r.p || ''), up: r.up ? 1 : 0 }); added++; }
+    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast, p: String(r.p || ''), up: r.up ? 1 : 0, b: botById(r.b) ? r.b : undefined }); added++; }
     if (Array.isArray(d.players)) for (const pl of d.players) if (pl && /^[a-f0-9]{32}\.[a-f0-9]{32,64}$/.test(pl.key || '') && !PLAYERS.some(x => x.key === pl.key)) { PLAYERS.push({ key: pl.key, id: pl.key.slice(0, 32), name: String(pl.name || 'Player').slice(0, 16), avatar: pl.avatar || defaultLook(), backedUp: 1 }); added++; }
     savePlayers(); renderWho();
     TIMES.sort((a, b) => a.at - b.at); saveTimes(); renderTimerInfo(); storeLine();
@@ -674,7 +706,7 @@ function reportInfo() {
     'Screen: ' + screen.width + 'x' + screen.height + ', window ' + innerWidth + 'x' + innerHeight,
     'Page: ' + (scr ? scr.id.replace('scr-', '') : '?'),
     'Online: ' + (navigator.onLine === false ? 'no' : 'yes'),
-    'Times on this phone: ' + TIMES.length + ' · Players: ' + PLAYERS.length + (ACTIVE ? '' : ' (guest)') + ' · Waiting to send: ' + TIMES.filter(r => r.p && !r.up).length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state,
+    'Times on this phone: ' + TIMES.length + ' · Players: ' + PLAYERS.length + (ACTIVE ? '' : ' (guest)') + ' · Waiting to send: ' + TIMES.filter(r => r.p && !r.up).length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state + ' · Bot: ' + (curBot() ? curBot().name : 'none'),
     'Time: ' + new Date().toString(),
     'Browser: ' + ua
   ].join('\n');
@@ -698,6 +730,7 @@ $('repBtn').onclick = reportSheet;
 
 </script>
 <script>/*__INCLUDE welcome.js__*/</script>
+<script>/*__INCLUDE bots.js__*/</script>
 <script>/*__INCLUDE players.js__*/</script>
 </body>
 </html>

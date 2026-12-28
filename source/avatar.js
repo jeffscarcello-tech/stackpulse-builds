@@ -11,7 +11,7 @@ var BOY_ONLY = ['mohawk','undercut','flattop','mullet','quiff'];
 var BODIES = [['girl','Girl'],['boy','Boy']];
 var BOY_HAIR = ['short','spiky','buzz','bald','curly','quiff','messy','afro','mohawk','undercut','sidepart','flattop','mullet','dreads','pixie','wavy'];
 var GLASS_STYLES = [['none','None'],['round','Round'],['square','Square'],['cat','Cat-eye'],['sun','Shades'],['heart','Hearts']];
-var ACC_STYLES = [['none','None'],['cap','Cap'],['beanie','Beanie'],['headband','Headband'],['bow','Bow'],['phones','Headphones']];
+var ACC_STYLES = [['none','None'],['cap','Cap'],['beanie','Beanie'],['headband','Headband'],['bow','Bow'],['phones','Headphones'],['crown','Crown']];
 var TOP_STYLES = [['tee','T-shirt'],['hoodie','Hoodie'],['jersey','Jersey']];
 var BOTTOM_STYLES = [['pants','Pants'],['shorts','Shorts'],['skirt','Skirt']];
 var HEIGHTS = [['short','Short',0.9],['average','Average',1],['tall','Tall',1.1]];
@@ -231,6 +231,9 @@ function accParts(kind, col, view) {
   }
   if (kind === 'bow') {
     return '<g transform="translate(-22,-182) rotate(-12)">' + P('M0,0 L-17,-10 L-17,10 Z', col, 2.2) + P('M0,0 L17,-10 L17,10 Z', col, 2.2) + C(0, 0, 4.6, d, 2) + '</g>';
+  }
+  if (kind === 'crown') {
+    return P('M-31,-166 L-35,-200 L-18,-184 L0,-211 L18,-184 L35,-200 L31,-166 C16,-172 -16,-172 -31,-166 Z', '#ffd23f') + PN('M-29,-172 C-14,-178 14,-178 29,-172', 'none', ' stroke="#ff9f1c" stroke-width="3" stroke-linecap="round"') + C(0, -187, 4.6, col, 1.8) + C(-20, -181, 3, col, 1.6) + C(20, -181, 3, col, 1.6);
   }
   if (kind === 'phones') {
     return PN('M-37,-150 C-38,-206 38,-206 37,-150', 'none', ' stroke="' + INK + '" stroke-width="10" stroke-linecap="round"') +

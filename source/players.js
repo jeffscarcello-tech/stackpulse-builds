@@ -46,15 +46,17 @@ async function sync() {
   try {
     for (let i = 0; i < todo.length; i += 50) {
       const batch = todo.slice(i, i + 50);
-      const j = await api('runs', { runs: batch.map(r => { const d = new Date(r.at); return { rid: r.id, f: r.f, ms: r.ms, pen: r.pen ? 2000 : 0, dnf: !!r.dnf, at: r.at, day: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), hr: d.getHours() }; }) });
+      const j = await api('runs', { runs: batch.map(r => { const d = new Date(r.at); return { rid: r.id, f: r.f, ms: r.ms, pen: r.pen ? 2000 : 0, dnf: !!r.dnf, at: r.at, day: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), hr: d.getHours(), b: r.b }; }) });
       for (const r of batch) r.up = 1;
+      for (const o of j.runs || []) if (o.race && o.race.first) { const b = botById(o.race.b); popQueue.push({ icon: '🏆', title: 'You beat ' + b.name + '!', sub: 'First win against ' + b.name + ' · +' + botXp(b) + ' XP' }); }
       saveTimes(); setMe(j.player);
       const got = (j.earned || []).filter(achById);
       if (got.length > 2) popQueue.push({ icon: '🏅', title: got.length + ' new trophies!', sub: got.map(id => achById(id).name).join(', ') + ' · +' + got.reduce((a, id) => a + achById(id).xp, 0) + ' XP' });
       else for (const id of got) popQueue.push({ icon: achById(id) ? achById(id).icon : '🏅', title: 'Trophy: ' + (achById(id) ? achById(id).name : id), sub: (achById(id) ? achById(id).desc : '') + ' · +' + (achById(id) ? achById(id).xp : 0) + ' XP' + unlockText(id) });
+      for (const b of BOTS) if (b.ach && got.includes(b.ach)) popQueue.push({ icon: b.id === 14 ? '🐺' : '🤖', title: 'New opponent: ' + b.name, sub: b.title + ' is ready to race you' });
       if (j.levelUp) popQueue.push({ icon: '⬆️', title: 'Level ' + j.levelUp + '!', sub: levelName(j.levelUp) });
     }
-    renderWho(); showPops();
+    renderWho(); paintRace(); showPops();
     if ($('scr-trophies').classList.contains('on')) renderTrophies();
   } catch (e) {
     if (e.status === 401) toast('This player could not be found on the server');
@@ -290,8 +292,9 @@ async function renderTrophies() {
     const n = Object.keys(me.ach || {}).length;
     el.innerHTML = '<div class="card"><div class="hero">' + avatarHtml(p.avatar, 84) + '<div style="flex:1;min-width:0"><h2>' + esc(p.name) + '</h2><div class="muted" style="font-weight:800">Level ' + me.level + ' · ' + levelName(me.level) + '</div>' +
       '<div class="xpbar"><i style="width:' + Math.round(100 * me.into / me.need) + '%"></i></div><div class="muted" style="font-size:12px">' + me.into + ' / ' + me.need + ' XP to level ' + (me.level + 1) + '</div></div></div>' +
-      '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + (me.st.streak || 0) + '🔥</b><span>Day streak</span></div><div class="stat"><b>' + (me.st.runs || 0) + '</b><span>Runs</span></div><div class="stat"><b>' + n + '/' + ACH.length + '</b><span>Trophies</span></div></div></div>' +
+      '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + (me.st.streak || 0) + '🔥</b><span>Day streak</span></div><div class="stat"><b>' + (me.st.runs || 0) + '</b><span>Runs</span></div><div class="stat"><b>' + n + '/' + ACH.length + '</b><span>Trophies</span></div></div><button class="btn" id="trBots" style="width:100%;margin-top:10px">🤖 Bots beaten: ' + botsBeaten(me.st || {}) + ' of ' + BOTS.length + '</button></div>' +
       achList(me.ach || {}, me.st || {});
+    $('trBots').onclick = botSheet;
   };
   draw(meCache(p.id));
   if (navigator.onLine) { try { const j = await api('me'); setMe(j.player); if ($('scr-trophies').classList.contains('on') && activeP() === p) draw(j.player); } catch (e) {} }
@@ -299,8 +302,9 @@ async function renderTrophies() {
 function achList(ach, st) {
   const got = ACH.filter(a => ach[a.id]).sort((a, b) => ach[b.id] - ach[a.id]), left = ACH.filter(a => !ach[a.id]);
   const unl = id => { const u = UNLOCKS.filter(x => x.ach === id); return u.length ? '<br>🎁 Unlocks ' + u.map(x => x.key === 'hairColor' ? HAIRC[x.value][0].toLowerCase() + ' hair' : (x.key === 'glasses' ? GLASS_STYLES : x.key === 'acc' ? ACC_STYLES : TOP_STYLES).find(o => o[0] === x.value)[1].toLowerCase()).join(', ') : ''; };
-  return '<h3>Earned</h3><div class="card">' + (got.length ? got.map(a => '<div class="ach"><div class="ai">' + a.icon + '</div><div class="at"><b>' + esc(a.name) + '</b><small>' + esc(a.desc) + ' · ' + new Date(ach[a.id]).toLocaleDateString() + unl(a.id) + '</small></div><div class="px">+' + a.xp + ' XP</div></div>').join('') : '<div class="empty">None yet. Finish a run to earn your first!</div>') + '</div>' +
-    '<h3>Still to earn</h3><div class="card">' + left.map(a => { const pr = a.prog(st || {}); return '<div class="ach lock"><div class="ai">' + a.icon + '</div><div class="at"><b>🔒 ' + esc(a.name) + '</b><small>' + esc(a.desc) + unl(a.id) + '</small>' + (pr[1] > 1 ? '<div class="prog"><i style="width:' + Math.round(100 * pr[0] / pr[1]) + '%"></i></div><small>' + pr[0] + ' / ' + pr[1] + '</small>' : '') + '</div><div class="px">+' + a.xp + ' XP</div></div>'; }).join('') + '</div>';
+  const opp = id => BOTS.filter(b => b.ach === id).map(b => '<br>🤖 Unlocks ' + esc(b.name)).join('');
+  return '<h3>Earned</h3><div class="card">' + (got.length ? got.map(a => '<div class="ach"><div class="ai">' + a.icon + '</div><div class="at"><b>' + esc(a.name) + '</b><small>' + esc(a.desc) + ' · ' + new Date(ach[a.id]).toLocaleDateString() + unl(a.id) + opp(a.id) + '</small></div><div class="px">+' + a.xp + ' XP</div></div>').join('') : '<div class="empty">None yet. Finish a run to earn your first!</div>') + '</div>' +
+    '<h3>Still to earn</h3><div class="card">' + left.map(a => { const pr = a.prog(st || {}); return '<div class="ach lock"><div class="ai">' + a.icon + '</div><div class="at"><b>🔒 ' + esc(a.name) + '</b><small>' + esc(a.desc) + unl(a.id) + opp(a.id) + '</small>' + (pr[1] > 1 ? '<div class="prog"><i style="width:' + Math.round(100 * pr[0] / pr[1]) + '%"></i></div><small>' + pr[0] + ' / ' + pr[1] + '</small>' : '') + '</div><div class="px">+' + a.xp + ' XP</div></div>'; }).join('') + '</div>';
 }
 
 /* ---------- boot ---------- */
