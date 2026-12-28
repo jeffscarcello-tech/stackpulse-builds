@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261228e (v0.14) | l8 (deployed Dec 28) |
-| Live | https://stackpulse.shotpulse.app | stk-20261228c (v0.12) | l7 (deployed Dec 28) |
+| Live | https://stackpulse.shotpulse.app | stk-20261228e (v0.14) | l8 (deployed Dec 28) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -27,13 +27,13 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.10 (stk-20261228a, loader l5, live Dec 28 with Jeff's yes): two trophies Jeff said yes to on Dec 28: `fmt_66` (log a 6-6 time) and `fmt_1101` (log a 1-10-1 time), 25 XP each, so 35 in all. Anyone who already has such a time gets the trophy with their next run. All-rounder is unchanged. No speed trophies for these two patterns yet.
 - v0.11 (stk-20261228b, loader l6, test site only): 14 bots to race (Jeff's ask, like Whizbang's). "Race a bot" on the timer, a bar shows the bot during the run, win or lose after it. 3 bots are free, 11 are unlocked by trophies, the last is Alpha Rizzler (beat the other 13). 8 new trophies (43 in all), first-win XP, and a crown for the avatar from beating Alpha.
 - v0.12 (stk-20261228c, loader l7, live Dec 28 with Jeff's yes): Alpha Rizzler slowed to 3 seconds in 3-3-3 (was 2), the other bots slowed so he stays the fastest, and ZAP-9000 now unlocks with a 3-6-3 under 6 seconds (was 4).
-- v0.13 (stk-20261228d, loader l8, TEST SITE ONLY, waiting for Jeff's yes): friends, second round (Jeff's ask). A typed code now only ASKS; the other player says yes (number on the Board tab, tip on the timer), so a passed-on code or a removed friend can't get in. "Who sees me" on the Friends board: an On/Off per friend for "Can see my scores", and one for the Everyone board. Friends can race on runs, XP, trophies and bots beaten as well as times, and tapping a friend compares the two side by side. A refusal or a hidden friend is never announced to the other child. Friends made before v0.13 stay friends with scores showing. Going live: loader l8 on `stackpulse` FIRST, then live/ files (with an older loader the new screens get errors).
-- v0.14 (stk-20261228e, same loader l8 as v0.13, TEST SITE ONLY, waiting for Jeff's yes): Jeff's ask: the bot is drawn stacking its cups live during a race (source/botscene.js), and the exact time to beat shows on the opponent list, before the start and during the race.
+- v0.13 (stk-20261228d, loader l8, live Dec 28 as part of v0.14): friends, second round (Jeff's ask). A typed code now only ASKS; the other player says yes (number on the Board tab, tip on the timer), so a passed-on code or a removed friend can't get in. "Who sees me" on the Friends board: an On/Off per friend for "Can see my scores", and one for the Everyone board. Friends can race on runs, XP, trophies and bots beaten as well as times, and tapping a friend compares the two side by side. A refusal or a hidden friend is never announced to the other child. Friends made before v0.13 stay friends with scores showing. Going live: loader l8 on `stackpulse` FIRST, then live/ files (with an older loader the new screens get errors).
+- v0.14 (stk-20261228e, same loader l8 as v0.13, live Dec 28 with Jeff's yes): Jeff's ask: the bot is drawn stacking its cups live during a race (source/botscene.js), and the exact time to beat shows on the opponent list, before the start and during the race.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
-- Try friends (v0.13) and the animated bots (v0.14) on the test site with two phones, then say yes to put them live together.
+- Try friends with two real phones and a bot race on a real phone (both live since Dec 28, v0.14).
 - Race the bots on a real phone and say if any feel too easy or too hard.
 - (Done Dec 14) Repo public, webhook added by Jeff.
 - Follow the welcome card's Share steps once on his iPhone (not confirmed on a real phone yet).
