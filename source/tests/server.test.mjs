@@ -116,6 +116,40 @@ x = await call('board?f=333&range=week&scope=friends', { key: emma }); assert.de
 x = await call('board?f=333&range=all', { key: emma }); assert.ok(x.j.rows.some(r => r.name === 'Zed'), 'everyone board still has Zed');
 x = await call('friends/remove', { key: emma, body: { code: x.j.rows.length && (await call('friends', { key: max })).j.code } }); assert.equal(x.j.friends.length, 0);
 x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0, 'removing is two-way');
+// ---------- bots ----------
+{ const { BOTS, BOT_TIMES, BOARD_FORMATS, FORMATS, botRace, botUsual, botXp, botById, lookLockedBy } = await import('../workers/meta.js');
+  assert.deepEqual(BOTS.map(b => b.id), BOTS.map((_, i) => i + 1), 'bot ids never move'); assert.equal(BOTS[13].name, 'Alpha Rizzler');
+  assert.ok(BOTS.every(b => !b.ach || ACH.some(a => a.id === b.ach)), 'every locked bot has a real trophy'); assert.equal(BOTS.filter(b => !b.ach).length, 3);
+  for (const f of BOARD_FORMATS) {
+    const min = FORMATS.find(x => x.id === f).min, avg = BOTS.map(b => { let s = 0; for (let i = 0; i < 4000; i++) { const x = botRace(b, f, 'r' + i); assert.ok(Number.isInteger(x.ms) && x.ms > min * 1.2, b.name + ' ' + f + ' ' + x.ms); assert.deepEqual(x, botRace(b, f, 'r' + i)); s += x.ms; } return s / 4000; });
+    BOTS.forEach((b, i) => assert.ok(Math.abs(avg[i] / botUsual(b, f) - 1) < 0.12, b.name + ' runs near the time shown'));
+    assert.ok(avg[13] < Math.min(...avg.slice(0, 13)), 'Alpha is the fastest at ' + f);
+    // whole-number skill always wins most races against the skill below it
+    for (const [hi, lo] of [[2, 1], [3, 2], [4, 3], [9, 4], [11, 9], [13, 11], [14, 13]]) { let w = 0; for (let i = 0; i < 2000; i++) if (botRace(botById(hi), f, 'h' + i).ms < botRace(botById(lo), f, 'l' + i).ms) w++; assert.ok(w > 1100, botById(hi).name + ' beats ' + botById(lo).name + ' ' + w); }
+  }
+  // every bot can be unlocked: play as a very fast stacker, only ever racing bots that are open
+  x = await call('player/new', { ip: '8.8.8.1', body: { name: 'Racer', avatar: look } }); const rk = x.j.key; let n = 0; const rid = () => 'race' + (++n);
+  const race = async (b, f, id, ms, extra) => (await call('runs', { key: rk, body: { runs: [run(id, f, ms, '2026-12-14', Object.assign({ b }, extra || {}))] } })).j;
+  let id = rid(), j = await race(14, '333', id, 1100); assert.equal(j.runs[0].race, undefined, 'a win against a locked bot does not count'); assert.equal(j.player.st.raceWins, 0); assert.equal(j.runs[0].counted, true, 'the run itself still counts');
+  id = rid(); let bt = botRace(botById(1), '333', id).ms; j = await race(1, '333', id, bt + 1); assert.deepEqual(j.runs[0].race, { b: 1, won: false, first: false });
+  id = rid(); bt = botRace(botById(1), '333', id).ms; const x0 = j.player.xp; j = await race(1, '333', id, bt); assert.deepEqual(j.runs[0].race, { b: 1, won: true, first: true }, 'a tie is a win'); assert.ok(j.earned.includes('bot_1')); assert.equal(j.player.xp - x0, 15 + botXp(botById(1)) + 25);
+  id = rid(); bt = botRace(botById(1), '333', id).ms; j = await race(1, '333', id, bt - 1000, { pen: 2000 }); assert.equal(j.runs[0].race.won, false, '+2 counts'); assert.equal(j.player.st.raceRow, 0);
+  j = await race(1, '333', rid(), 5000, { dnf: true }); assert.equal(j.runs[0].race.won, false, 'DNF loses');
+  j = await race(1, '333', rid(), 500); assert.equal(j.runs[0].race, undefined, 'too fast is not a race');
+  j = await race(1, 'free', rid(), 5000); assert.equal(j.runs[0].race, undefined, 'no races on Practice');
+  j = await race(99, '333', rid(), 5000); assert.equal(j.runs[0].race, undefined); j = await race('x', '333', rid(), 5000); assert.equal(j.runs[0].ok, true);
+  await call('runs', { key: rk, body: { runs: [run('stra1', 'cyc', 7000, '2026-12-15'), run('stra2', '1101', 2000, '2026-12-16'), run('stra3', '363', 2000, '2026-12-17')] } });
+  await call('runs', { key: rk, body: { runs: Array.from({ length: 21 }, (_, i) => run('clea' + i, '333', 2500, '2026-12-17')) } });
+  let me = (await call('me', { key: rk })).j.player; const order = [];
+  for (let g = 0; g < 20 && order.length < 14; g++) for (const b of BOTS) if (!order.includes(b.id) && (!b.ach || me.ach[b.ach])) { me = (await race(b.id, 'cyc', rid(), 4100)).player; assert.ok(me.st.bots[b.id], b.name + ' beaten'); order.push(b.id); }
+  assert.equal(order.length, 14, 'all bots reachable'); assert.equal(order[13], 14, 'Alpha comes last'); assert.ok(me.ach.beat_alpha && me.ach.alpha_ready && me.ach.race_row5);
+  x = await call('player/update', { key: rk, body: { avatar: Object.assign({}, look, { acc: 'crown' }) } }); assert.equal(x.status, 200, 'crown unlocked');
+  x = await call('player/update', { key: emma, body: { avatar: Object.assign({}, look, { acc: 'crown' }) } }); assert.equal(x.status, 403, 'crown locked for others');
+  // a player saved before bots existed
+  const old = JSON.parse((await db.prepare('SELECT st FROM players WHERE id = ?1').bind(emma.slice(0, 32)).first()).st); for (const k of ['races', 'raceWins', 'raceRow', 'bestRow', 'bots']) delete old[k];
+  await db.prepare('UPDATE players SET st = ?2 WHERE id = ?1').bind(emma.slice(0, 32), JSON.stringify(old)).run();
+  id = rid(); x = await call('runs', { key: emma, body: { runs: [run(id, '333', 3000, '2026-12-15', { b: 2 })] } }); assert.equal(x.j.player.st.bots[2], 1, 'older player can race'); assert.equal(x.j.player.st.best['333'], 3000);
+}
 // rate limit on new players
 let last; for (let i = 0; i < 8; i++) last = await call('player/new', { ip: '7.7.7.7', body: { name: 'Kid' + i, avatar: look } });
 assert.equal(last.status, 429);

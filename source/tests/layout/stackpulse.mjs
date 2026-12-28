@@ -37,7 +37,7 @@ async function open({ ua, hash = '', noSeed } = {}) {
   await page.goto(U + hash); await page.waitForTimeout(700); return page;
 }
 /* back to a known place from anywhere, then the screen */
-const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardRange = 'week'; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
+const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardRange = 'week'; S.bot = 0; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
 const on = (s, code, f) => async p => { await base(s, f)(p); await p.evaluate(code); await p.waitForTimeout(350); };
 /* a finished run without waiting for it (nothing is saved for later screens) */
 const done = (ms, f, more = '') => on('timer', `(() => { const keep = TIMES.slice(); S.fmt = '${f}'; T.state = 'ready'; setState('ready'); start(); T.t0 = performance.now() - ${ms}; stop(T.t0 + ${ms}); ${more}; TIMES = keep; saveTimes(); clearTimeout(syncTimer); })()`, f);
@@ -54,6 +54,17 @@ let screens = [
   { name: 'Finished +2', go: done(big, '66', "document.getElementById('penBtn').click()") },
   { name: 'Finished DNF', go: done(big, '1101', "document.getElementById('dnfBtn').click()") },
   { name: 'Finished too fast', go: done(500, '66') },
+  /* bot races: the longest name, locked and open lists, bar, win and loss */
+  { name: 'Timer with a bot', go: on('timer', "S.bot = 3; paintRace()", '333') },
+  { name: 'Timer ready with a bot', go: on('timer', "S.bot = 2; setState('ready'); padL.classList.add('down'); padR.classList.add('down')", '1101') },
+  { name: 'Timer racing', go: on('timer', "S.bot = 2; T.state='ready'; start(); cancelAnimationFrame(T.raf); T.race.drop = 900; raceTick((T.race.ms - 900) / 2 + 100); showTime('12.34')", '66') },
+  { name: 'Timer racing, bot done', go: on('timer', "S.bot = 1; T.state='ready'; start(); cancelAnimationFrame(T.raf); T.race.bot = botById(12); $('raceFill').remove(); paintRace(); raceTick(T.race.ms + 5); showTime('42.34')", 'cyc') },
+  { name: 'Finished race won', go: done(1500, '1101', "T.last.b = 12; T.last.id = 'laya1'; showLast()") },
+  { name: 'Finished race lost', go: done(98765, 'cyc', "T.last.b = 12; T.last.id = 'laya1'; showLast()") },
+  { name: 'Finished race DNF', go: done(9876, '66', "T.last.b = 12; document.getElementById('dnfBtn').click()") },
+  { name: 'Finished race too fast', go: done(500, '66', "T.last.b = 14; showLast()") },
+  { name: 'Opponents', go: on('timer', 'S.bot = 1; botSheet()', 'cyc') },
+  { name: 'Opponents bottom', go: on('timer', "S.bot = 1; botSheet(); document.getElementById('sheetBox').scrollTop = 1e5", 'cyc') },
   { name: 'Update banner on timer', go: on('timer', "document.getElementById('upd').classList.add('on')", '66') },
   { name: 'Update banner on settings', go: on('settings', "document.getElementById('upd').classList.add('on')") },
   { name: 'Trophy pop-up', go: on('timer', `(() => { const e = document.getElementById('pop'); e.innerHTML = '<span class="pi">🏅</span><span><b>${HARD ? '5 new trophies!' : 'Trophy: First stack'}</b><small>${HARD ? 'First stack, Warming up, Stacker, 3-3-3, 3-3-3 under 5 · +250 XP' : 'Finish your first timed run · +25 XP'}</small></span>'; e.classList.add('on'); })()`, '66') },

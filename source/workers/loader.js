@@ -1,8 +1,8 @@
 // StackPulse site Worker (loader) — serves the app installed in D1 by stackpulse-updater,
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
-import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy } from './meta.js';
+import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botRace, botXp, XP_WIN } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l5';                 // loader version (shown in /api/health)
+const LOADER = 'l6';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
@@ -99,7 +99,7 @@ function pub(p) {
   const st = JSON.parse(p.st), ach = JSON.parse(p.ach), lv = levelFor(p.xp);
   return { id: p.id, name: p.name, avatar: JSON.parse(p.avatar), xp: p.xp, level: lv.level, into: lv.into, need: lv.need, st, ach };
 }
-const blankStats = () => ({ runs: 0, days: 0, streak: 0, bestStreak: 0, lastDay: null, today: 0, pbs: 0, clean: 0, bestClean: 0, best: {}, fmts: {}, ao5: {}, rank: {}, hr: null });
+const blankStats = () => ({ runs: 0, days: 0, streak: 0, bestStreak: 0, lastDay: null, today: 0, pbs: 0, clean: 0, bestClean: 0, best: {}, fmts: {}, ao5: {}, rank: {}, hr: null, races: 0, raceWins: 0, raceRow: 0, bestRow: 0, bots: {} });
 const dayBefore = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
 const fmtOf = id => FORMATS.find(f => f.id === id);
 async function body(request) { try { const t = await request.text(); if (t.length > 200000) return null; return JSON.parse(t); } catch (e) { return null; } }
@@ -163,8 +163,17 @@ async function postRuns(request, env) {
       const last = (await db.prepare('SELECT ms, pen, dnf FROM runs WHERE pid = ?1 AND f = ?2 AND (ok = 1 OR dnf = 1) ORDER BY at DESC LIMIT 5').bind(p.id, f.id).all()).results || [];
       if (last.length === 5) { const t = last.map(x => x.dnf ? Infinity : x.ms + x.pen).sort((a, b) => a - b); if (t[3] !== Infinity) st.ao5[f.id] = Math.round((t[1] + t[2] + t[3]) / 3); }
     }
+    /* a race against a bot: the bot's time is worked out here again, and a bot this player hasn't unlocked never counts */
+    let race;
+    const bot = Number.isInteger(r.b) ? botById(r.b) : null;
+    if (bot && BOARD_FORMATS.includes(f.id) && (ok || dnf) && (!bot.ach || ach[bot.ach])) {
+      const won = !dnf && r.ms + pen <= botRace(bot, f.id, rid).ms, first = won && !st.bots[bot.id];
+      st.races++;
+      if (won) { st.raceWins++; st.raceRow++; st.bestRow = Math.max(st.bestRow, st.raceRow); st.bots[bot.id] = (st.bots[bot.id] || 0) + 1; xp += first ? botXp(bot) : XP_WIN; } else st.raceRow = 0;
+      race = { b: bot.id, won, first };
+    }
     for (const a of ACH) if (!ach[a.id] && a.test(st)) { ach[a.id] = now; xp += a.xp; earned.push(a.id); }
-    out.push({ rid, ok: true, counted: !!ok, pb });
+    out.push({ rid, ok: true, counted: !!ok, pb, race });
   }
   st.hr = null;
   await db.prepare('UPDATE players SET st = ?2, ach = ?3, xp = ?4, seen = ?5 WHERE id = ?1').bind(p.id, JSON.stringify(st), JSON.stringify(ach), xp, now).run();
