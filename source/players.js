@@ -22,12 +22,14 @@ async function api(path, body, key) {
 
 /* ---------- header: who is stacking ---------- */
 function renderWho() {
+  $('askDot').hidden = !askCount();
   const p = activeP(), me = p && meCache(p.id);
   $('who').innerHTML = p ? avatarHtml(p.avatar, 36) + '<span class="nm">' + esc(p.name) + '</span>' + (me ? '<span class="lv">Lv ' + me.level + '</span>' : '') : '<span class="av" style="width:36px;height:36px;align-items:center;font-size:20px">👤</span><span class="nm">Guest</span>';
   /* one small tip at a time; ✕ hides it (the guest tip for good, the key tip for 3 days) */
   const n = $('nudge'), off = LS.get('stk_nudge_off', {}), now = Date.now();
   const show = (k, text, go, days) => { n.hidden = false; $('nudgeGo').textContent = text; $('nudgeGo').onclick = go; $('nudgeX').onclick = () => { off[k] = days ? now + days * 86400000 : 1e15; LS.set('stk_nudge_off', off); n.hidden = true; }; };
-  if (!p && !(off.guest > now)) show('guest', '🏆 Make a player to get on the leaderboard and earn trophies', () => editPlayer(null));
+  if (p && askCount() && asksQuiet !== ACTIVE + asksN) { n.hidden = false; $('nudgeGo').textContent = asksN === 1 ? '👋 Someone wants to be your friend' : '👋 ' + asksN + ' friend requests'; $('nudgeGo').onclick = () => friendsSheet(); $('nudgeX').onclick = () => { asksQuiet = ACTIVE + asksN; renderWho(); }; }
+  else if (!p && !(off.guest > now)) show('guest', '🏆 Make a player to get on the leaderboard and earn trophies', () => editPlayer(null));
   else if (p && !p.backedUp && mine().length >= 3 && !(off['key_' + p.id] > now)) show('key_' + p.id, '🔑 Save ' + p.name + '’s key so you never lose them', () => movePlayer(p), 3);
   else n.hidden = true;
 }
@@ -101,7 +103,7 @@ async function switchTo(id) {
     catch (e) { if (e.status === 401) { toast('That player was not found online'); return; } if (!meCache(id)) { toast('You need to be online to switch players'); return; } }
   }
   ACTIVE = id; LS.set('stk_active', ACTIVE); closeSheet();
-  reset(); renderTimerInfo(); renderWho(); syncSoon();
+  reset(); renderTimerInfo(); renderWho(); syncSoon(); checkAsks();
   const scr = document.querySelector('.screen.on'); if (scr) go(scr.id.replace('scr-', ''));
   toast(id ? 'Now stacking: ' + activeP().name : 'Stacking as guest');
 }
@@ -155,7 +157,7 @@ async function importKey(text) {
     let p = PLAYERS.find(x => x.id === m[1]);
     if (!p) { p = { key, id: m[1], name: j.player.name, avatar: j.player.avatar, backedUp: 1 }; PLAYERS.push(p); }
     savePlayers(); setMe(j.player);
-    ACTIVE = p.id; LS.set('stk_active', ACTIVE); closeSheet(); reset(); renderTimerInfo(); renderWho(); syncSoon();
+    ACTIVE = p.id; LS.set('stk_active', ACTIVE); closeSheet(); reset(); renderTimerInfo(); renderWho(); syncSoon(); checkAsks();
     toast('Welcome back, ' + p.name + '!'); return true;
   } catch (e) { toast(e.status === 401 ? 'That player was not found' : 'You need to be online to add a player'); return false; }
 }
@@ -183,7 +185,7 @@ function editPlayer(p) {
   clearLocks();
   openSheet('<h2>' + (p ? 'Edit ' + esc(p.name) : 'New player') + '</h2><div class="ed-prev" id="edPrev"></div>' +
     '<label for="edName">Name</label><input class="txt" id="edName" maxlength="16" autocomplete="off" value="' + esc(p ? p.name : '') + '" placeholder="First name or nickname">' +
-    '<p class="muted" style="font-size:12px;margin-top:4px">Shown on the leaderboard. No last names, please.</p>' +
+    '<p class="muted" style="font-size:12px;margin-top:4px">Shown on the leaderboard. No last names, please. You pick who sees it under Board, Friends.</p>' +
     '<div class="sheetbtns" style="margin-top:8px"><button class="btn small" id="edRnd">🎲 Random look</button></div>' +
     ED_ROWS.map(([k, label, opts]) => '<div class="ed-row"><b>' + label + '</b><div class="opts">' + opts.map(o => '<button class="opt' + (o[2] ? ' sw' : '') + (isLocked(k, o[0]) ? ' lk' : '') + '" data-k="' + k + '" data-v="' + esc(JSON.stringify(o[0])) + '"' + (o[3] ? ' aria-label="' + esc(o[3]) + '"' : '') + '>' + o[1] + '</button>').join('') + '</div></div>').join('') +
     '<div class="sheetbtns"><button class="btn" id="edNo">Cancel</button><button class="btn main" id="edGo">' + (p ? 'Save' : 'Create player') + '</button></div>' + (p ? '' : '<p class="muted" style="font-size:12px;margin-top:10px">Some colours and items are locked. Earn trophies to unlock them.</p>'),
@@ -222,43 +224,83 @@ function editPlayer(p) {
     });
 }
 
-/* ---------- friends: share a 6-letter code; adding is two-way ---------- */
-const FR_ERR = { own_code: 'That’s your own code', no_such_code: 'No player has that code. Check the letters.', bad_code: 'Codes have 6 letters and numbers', too_many: 'You have the most friends allowed (100)', slow_down: 'Too many tries today. Try again tomorrow.' };
-async function friendsSheet(prefill) {
+/* ---------- friends: share a 6-letter code; the other player says yes; each picks which friends see their scores ---------- */
+const FR_ERR = { own_code: 'That’s your own code', no_such_code: 'No player has that code. Check the letters.', bad_code: 'Codes have 6 letters and numbers', too_many: 'You have the most friends allowed (100)', they_full: 'They have the most friends allowed (100)', slow_down: 'Too many tries today. Try again tomorrow.' };
+/* how many friend requests are waiting: a number on the Board tab and a tip on the timer */
+let asksN = 0, asksFor = '', asksQuiet = '';   // asksQuiet: the tip was closed for this player and number
+function setAsks(n, id) { asksN = n || 0; asksFor = id; const d = $('askDot'); d.hidden = !askCount(); d.textContent = asksN; renderWho(); }
+const askCount = () => asksFor === ACTIVE ? asksN : 0;
+async function checkAsks() { const p = activeP(); if (!p) { setAsks(0, ''); return; } if (!navigator.onLine || T.state === 'running') return; try { const j = await api('me', null, p.key); if (activeP() === p) { setAsks(j.asks, p.id); } } catch (e) {} }
+setInterval(checkAsks, 300000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkAsks(); });
+
+async function friendsSheet(prefill, to) {
   const p = activeP();
   if (!p) { toast('Make a player first'); editPlayer(null); return; }
-  openSheet('<h2>Friends</h2><p class="muted">Friends see each other on the 👋 Friends leaderboard.</p><div class="card" style="margin-top:10px;text-align:center"><div class="muted" style="font-weight:800">' + esc(p.name) + '’s friend code</div><div class="fcode" id="frCode">······</div><div class="sheetbtns" style="margin-top:6px"><button class="btn main" id="frShare">📤 Send invite</button><button class="btn" id="frCopy">Copy code</button></div></div>' +
-    '<label for="frIn">Add a friend’s code</label><input class="txt code" id="frIn" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="ABC123" value="' + esc(prefill || '') + '"><div class="sheetbtns"><button class="btn main" id="frGo">Add friend</button></div>' +
-    '<h3>Your friends</h3><div class="card" id="frList"><div class="empty">Loading…</div></div><div class="sheetbtns"><button class="btn" id="frDone">Done</button></div>',
-    () => {
+  openSheet('<h2>Friends</h2><div id="frAsks"></div><p class="muted">Friends see each other’s scores and progress. Someone who types your code has to wait for your yes.</p><div class="card" style="margin-top:10px;text-align:center"><div class="muted" style="font-weight:800">' + esc(p.name) + '’s friend code</div><div class="fcode" id="frCode">······</div><div class="sheetbtns" style="margin-top:6px"><button class="btn main" id="frShare">📤 Send invite</button><button class="btn" id="frCopy">Copy code</button></div></div>' +
+    '<label for="frIn">Add a friend’s code</label><input class="txt code" id="frIn" maxlength="7" autocomplete="off" autocapitalize="characters" placeholder="ABC123" value="' + esc(prefill || '') + '"><div class="sheetbtns"><button class="btn main" id="frGo">Ask to be friends</button></div><div id="frSent"></div>' +
+    '<h3 id="frWho">Who sees my scores</h3><div class="card" id="frList"><div class="empty">Loading…</div></div><div class="card" id="frEvery" hidden></div><div class="sheetbtns"><button class="btn" id="frDone">Done</button></div>',
+    box => {
+      box.scrollTop = 0;
       $('frDone').onclick = () => { closeSheet(); if ($('scr-board').classList.contains('on')) renderBoard(); };
       $('frGo').onclick = () => addFriend($('frIn').value);
       $('frIn').onkeydown = e => { if (e.key === 'Enter') addFriend($('frIn').value); };
     });
-  try { paintFriends(await api('friends')); } catch (e) { $('frList').innerHTML = '<div class="empty">' + (navigator.onLine ? 'Couldn’t load friends. Try again.' : 'You need to be online for friends.') + '</div>'; }
+  try { paintFriends(await api('friends')); if (to === 'who' && $('frWho')) $('frWho').scrollIntoView(); } catch (e) { if ($('frList')) $('frList').innerHTML = '<div class="empty">' + (navigator.onLine ? 'Couldn’t load friends. Try again.' : 'You need to be online for friends.') + '</div>'; }
 }
+const onOff = (attr, on, label) => '<div class="seg" role="group" aria-label="' + esc(label) + '"><button ' + attr + ' data-v="0" class="' + (on ? '' : 'on') + '" aria-pressed="' + !on + '">Off</button><button ' + attr + ' data-v="1" class="' + (on ? 'on' : '') + '" aria-pressed="' + !!on + '">On</button></div>';
 function paintFriends(j) {
-  if (!$('frCode')) return;
-  const p = activeP(), link = location.origin + '/#f=' + j.code;
+  const p = activeP(); if (p) setAsks((j.asks || []).length, p.id);
+  if (!$('frCode') || !p) return;
+  const link = location.origin + '/#f=' + j.code;
   $('frCode').textContent = j.code;
   $('frShare').onclick = async () => { try { if (navigator.share) await navigator.share({ title: 'Race me on StackPulse', text: 'Add me on StackPulse so we can race on the leaderboard! My friend code is ' + j.code, url: link }); else { await navigator.clipboard.writeText(link); toast('Invite link copied'); } } catch (e) {} };
   $('frCopy').onclick = async () => { try { await navigator.clipboard.writeText(j.code); toast('Code copied'); } catch (e) { toast('Your code is ' + j.code); } };
-  $('frList').innerHTML = j.friends.length ? j.friends.map(f => '<div class="prow">' + avatarHtml(f.avatar, 44) + '<span class="pn" style="cursor:default">' + esc(f.name) + '<small>Level ' + f.level + '</small></span><button class="btn small" data-rm="' + esc(f.code || '') + '" data-nm="' + esc(f.name) + '">Remove</button></div>').join('') : '<div class="empty">No friends yet. Send your code to a friend, or type theirs above.</div>';
-  $('frList').querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+  /* one change at a time; the screen always shows what the server saved */
+  const send = async (op, body, say) => { try { const n = await api('friends/' + op, body); if (activeP() === p) paintFriends(n); if (say) toast(say); } catch (e) { toast(FR_ERR[e.code] || (navigator.onLine ? 'Couldn’t save that. Try again.' : 'You need to be online for this')); } };
+  $('frAsks').innerHTML = (j.asks || []).map(f => '<div class="card ask"><div class="prow">' + avatarHtml(f.avatar, 44) + '<span class="pn" style="cursor:default"><span>' + esc(f.name) + ' wants to be friends<small>Only say yes to someone you know</small></span></span></div><div class="sheetbtns" style="margin-top:6px"><button class="btn" data-no="' + esc(f.code) + '" data-nm="' + esc(f.name) + '">No thanks</button><button class="btn main" data-yes="' + esc(f.code) + '" data-nm="' + esc(f.name) + '">Yes</button></div></div>').join('');
+  $('frAsks').querySelectorAll('[data-yes]').forEach(b => b.onclick = () => send('answer', { code: b.dataset.yes, yes: true }, '👋 ' + b.dataset.nm + ' is now your friend!'));
+  $('frAsks').querySelectorAll('[data-no]').forEach(b => b.onclick = () => send('answer', { code: b.dataset.no, yes: false }, 'OK, not added'));
+  $('frSent').innerHTML = (j.sent || []).map(f => '<div class="prow"><span class="pn" style="cursor:default"><span>' + esc(f.name) + '<small>Waiting for their yes</small></span></span><button class="btn small" data-cx="' + esc(f.code) + '">Cancel</button></div>').join('');
+  $('frSent').querySelectorAll('[data-cx]').forEach(b => b.onclick = () => send('cancel', { code: b.dataset.cx }));
+  $('frList').innerHTML = j.friends.length ? j.friends.map(f => '<div class="fr"><div class="prow"><button class="pn" data-one="' + esc(f.code || '') + '">' + avatarHtml(f.avatar, 44) + '<span class="cut">' + esc(f.name) + '<small>Compare ›</small></span></button><button class="btn small" data-rm="' + esc(f.code || '') + '" data-nm="' + esc(f.name) + '">Remove</button></div><div class="frsee"><span>Can see my scores</span>' + onOff('data-see="' + esc(f.code || '') + '"', f.sees, esc(f.name) + ' can see my scores') + '</div></div>').join('') : '<div class="empty">No friends yet. Send your code to a friend, or type theirs above.</div>';
+  $('frList').querySelectorAll('[data-one]').forEach(b => b.onclick = () => friendOne(b.dataset.one, true));
+  $('frList').querySelectorAll('[data-see]').forEach(b => b.onclick = () => send('see', { code: b.dataset.see, see: b.dataset.v === '1' }));
+  $('frList').querySelectorAll('[data-rm]').forEach(b => b.onclick = () => {
     if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Sure?'; return; }
-    try { paintFriends(await api('friends/remove', { code: b.dataset.rm })); toast(b.dataset.nm + ' removed'); } catch (e) { toast('Couldn’t remove. Try again.'); }
+    send('remove', { code: b.dataset.rm }, b.dataset.nm + ' removed');
   });
+  const E = $('frEvery'); E.hidden = false;
+  E.innerHTML = '<div class="set"><div class="l"><b>🌎 Everyone board</b><small>On: anyone with the app can see ' + esc(p.name) + '’s name, avatar and best times. Off: only the friends you allow.</small></div>' + onOff('data-ev', j.everyone, 'Show me on the Everyone board') + '</div>' +
+    (j.everyone && j.friends.some(f => !f.sees) ? '<p class="frwarn">A friend you turned off could still look on the Everyone board without their player. To be sure, turn this off too.</p>' : '');
+  E.querySelectorAll('[data-ev]').forEach(b => b.onclick = () => send('everyone', { on: b.dataset.v === '1' }));
 }
 async function addFriend(code) {
   const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
   if (c.length !== 6) { toast(FR_ERR.bad_code); return false; }
-  try { const j = await api('friends/add', { code: c }); paintFriends(j); if ($('frIn')) $('frIn').value = ''; toast('👋 ' + j.added + ' is now your friend!'); LS.set('stk_pending_friend', ''); return true; }
+  try { const j = await api('friends/add', { code: c }); LS.set('stk_pending_friend', ''); paintFriends(j); if ($('frIn')) $('frIn').value = ''; toast(j.already ? j.added + ' is already your friend' : j.waiting ? 'Asked ' + j.added + '. You’re friends when they say yes.' : '👋 ' + j.added + ' is now your friend!'); return true; }
   catch (e) { toast(FR_ERR[e.code] || (navigator.onLine ? 'Couldn’t add. Try again.' : 'You need to be online to add a friend')); return false; }
 }
+/* me next to one friend: totals and best times, the better one lit up */
+async function friendOne(code, back) {
+  openSheet('<div id="f1"><div class="empty">Loading…</div></div><div class="sheetbtns"><button class="btn" id="f1Back">' + (back ? '‹ Friends' : 'Close') + '</button></div>', box => { box.scrollTop = 0; $('f1Back').onclick = () => back ? friendsSheet() : closeSheet(); });
+  let j; try { j = await api('friends/one', { code }); } catch (e) { if ($('f1')) $('f1').innerHTML = '<div class="empty">' + (e.code === 'not_friends' ? 'You’re not friends any more.' : navigator.onLine ? 'Couldn’t load that. Try again.' : 'You need to be online for this.') + '</div>'; return; }
+  if (!$('f1')) return;
+  const a = j.me, b = j.them, face = x => '<div>' + avatarHtml(x.avatar, 64) + '<b>' + esc(x.name) + '</b></div>';
+  const line = (label, x, y, show, low) => { const n = x != null && y != null && x !== y, me = low ? x < y : x > y; return '<div class="vs"><b' + (n && me ? ' class="up"' : '') + '>' + show(x) + '</b><span>' + label + '</span><b' + (n && !me ? ' class="up"' : '') + '>' + show(y) + '</b></div>'; };
+  const num = v => v == null ? '—' : Number(v).toLocaleString(), tm = v => v == null ? '—' : fmtMs(v);
+  $('f1').innerHTML = '<div class="vshead">' + face(a) + '<i>vs</i>' + face(b) + '</div>' + (b.none ? '<div class="empty">No scores to show from ' + esc(b.name) + ' yet.</div>' :
+    '<div class="card">' + line('Level', a.level, b.level, num) + line('Runs this week', a.week, b.week, num) + line('All runs', a.runs, b.runs, num) + line('Day streak', a.streak, b.streak, num) + line('Trophies', a.trophies, b.trophies, num) + line('Bots beaten', a.bots, b.bots, num) + '</div>' +
+    '<h3>Best times</h3><div class="card">' + BOARD_FORMATS.map(f => line(esc(fmtById(f).name), a.best[f], b.best[f], tm, true)).join('') + '</div>' +
+    (b.latest.filter(achById).length ? '<h3>' + esc(b.name) + '’s newest trophies</h3><div class="card">' + b.latest.filter(achById).map(id => '<div class="ach"><div class="ai">' + achById(id).icon + '</div><div class="at"><b>' + esc(achById(id).name) + '</b><small>' + esc(achById(id).desc) + '</small></div></div>').join('') + '</div>' : ''));
+}
 $('frAdd').onclick = () => friendsSheet();
-$('frMine').onclick = () => friendsSheet();
+$('frMine').onclick = () => friendsSheet('', 'who');
 
 /* ---------- leaderboard ---------- */
+/* what friends can race on. week: has a This week board too */
+const RACES = [{ id: 'time', name: '⏱ Fastest', week: 1 }, { id: 'runs', name: '🥤 Runs', week: 1, one: 'run', many: 'runs' }, { id: 'level', name: '⭐ XP', one: 'XP', many: 'XP' }, { id: 'trophies', name: '🎖 Trophies', week: 1, one: 'trophy', many: 'trophies' }, { id: 'bots', name: '🤖 Bots beaten', one: 'bot', many: 'bots', none: 'bots beaten' }];
+let boardBy = 'time';
 let boardF = null, boardRange = LS.get('stk_brange', 'week'), boardScope = LS.get('stk_bscope', 'all');
 async function renderBoard() {
   const f = boardF || (BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333');
@@ -268,18 +310,24 @@ async function renderBoard() {
   $('bscope').querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.dataset.v === boardScope); b.onclick = () => { boardScope = b.dataset.v; LS.set('stk_bscope', boardScope); renderBoard(); }; });
   const friends = boardScope === 'friends';
   $('frbar').hidden = !friends;
+  const R = friends ? RACES.find(x => x.id === boardBy) : RACES[0], timed = R.id === 'time', week = !!R.week && boardRange === 'week';
+  $('bby').hidden = !friends; $('bfmts').hidden = !timed; $('brange').hidden = !R.week;
+  $('bby').innerHTML = RACES.map(x => '<button class="chip' + (x === R ? ' on' : '') + '" data-by="' + x.id + '">' + x.name + '</button>').join('');
+  $('bby').querySelectorAll('button').forEach(b => b.onclick = () => { boardBy = b.dataset.by; renderBoard(); }); showPicked($('bby'));
+  showPicked($('bfmts'));
   const L = $('blist');
   if (friends && !activeP()) { L.innerHTML = '<div class="empty">Make a player, then add friends to race them here.</div>'; return; }
   if (!navigator.onLine) { L.innerHTML = '<div class="empty">You’re offline. The leaderboard shows when you’re back online. Your runs are saved and will be sent.</div>'; return; }
   L.innerHTML = '<div class="empty">Loading…</div>';
   try {
-    const j = await api('board?f=' + f + '&range=' + boardRange + (friends ? '&scope=friends' : ''));
-    if ((boardF && boardF !== f) || (boardScope === 'friends') !== friends) return;
-    const row = r => '<div class="brow' + (r.me ? ' me' : '') + '"><div class="rk' + (r.rank <= 3 ? ' g' + r.rank : '') + '">' + (r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank) + '</div>' + avatarHtml(r.avatar, 40) + '<div class="nm"><b>' + esc(r.name) + '</b><small>Level ' + r.level + '</small></div><div class="tm">' + fmtMs(r.ms) + '</div></div>';
-    let h = j.rows.length ? j.rows.map(row).join('') : '<div class="empty">No ' + esc(fmtById(f).name) + ' times ' + (boardRange === 'week' ? 'this week' : '') + ' yet' + (friends ? ' from you or your friends.' : '. Be the first!') + '</div>';
+    const j = await api(timed ? 'board?f=' + f + '&range=' + boardRange + (friends ? '&scope=friends' : '') : 'board?by=' + R.id + '&range=' + boardRange);
+    if ((boardF && boardF !== f) || (friends && boardBy !== R.id) || (boardScope === 'friends') !== friends) return;
+    const row = r => '<' + (r.code && !r.me ? 'button' : 'div') + ' class="brow' + (r.me ? ' me' : '') + '"' + (r.code && !r.me ? ' data-one="' + esc(r.code) + '"' : '') + '><div class="rk' + (r.rank <= 3 ? ' g' + r.rank : '') + '">' + (r.rank <= 3 ? ['🥇', '🥈', '🥉'][r.rank - 1] : r.rank) + '</div>' + avatarHtml(r.avatar, 40) + '<div class="nm"><b>' + esc(r.name) + '</b><small>Level ' + r.level + '</small></div><div class="tm">' + (timed ? fmtMs(r.ms) : r.n.toLocaleString() + '<small> ' + (r.n === 1 ? R.one : R.many) + '</small>') + '</div></' + (r.code && !r.me ? 'button' : 'div') + '>';
+    let h = j.rows.length ? j.rows.map(row).join('') : '<div class="empty">No ' + (timed ? esc(fmtById(f).name) + ' times' : R.none || R.many) + (week ? ' this week' : '') + ' yet' + (friends ? ' from you or your friends.' : '. Be the first!') + '</div>';
     if (j.mine && !j.rows.some(r => r.me)) { const p = activeP(); h += '<div class="bnote">…</div>' + row({ rank: j.mine.rank, me: true, name: p ? p.name : 'You', avatar: p ? p.avatar : defaultLook(), level: p && meCache(p.id) ? meCache(p.id).level : 1, ms: j.mine.ms }); }
-    h += '<div class="bnote">' + (boardRange === 'week' ? 'Best time this week. A new week starts Monday.' : 'Best time ever.') + (friends ? ' You and ' + (j.players - 1) + ' friend' + (j.players === 2 ? '' : 's') + '.' : boardRange === 'all' ? ' ' + j.players + ' stacker' + (j.players === 1 ? '' : 's') + ' on this board.' : '') + (activeP() ? '' : '<br><b>Make a player to join the board.</b>') + '</div>';
+    h += '<div class="bnote">' + (timed ? (week ? 'Best time this week. A new week starts Monday.' : 'Best time ever.') : week ? 'Since Monday. A new week starts every Monday.' : 'All time.') + (friends ? ' You and ' + (j.players - 1) + ' friend' + (j.players === 2 ? '' : 's') + '.' + (j.rows.some(r => r.code && !r.me) ? ' Tap a friend to compare.' : '') : boardRange === 'all' ? ' ' + j.players + ' stacker' + (j.players === 1 ? '' : 's') + ' on this board.' : '') + (activeP() ? '' : '<br><b>Make a player to join the board.</b>') + (j.off ? '<br><b>' + esc(activeP().name) + ' is hidden from this board.</b> Change it under 👋 Friends, 🔒 Who sees me.' : '') + '</div>';
     L.innerHTML = h;
+    L.querySelectorAll('[data-one]').forEach(b => b.onclick = () => friendOne(b.dataset.one));
   } catch (e) { L.innerHTML = '<div class="empty">Couldn’t load the leaderboard. Try again in a moment.</div>'; }
 }
 
@@ -317,5 +365,5 @@ const firstTime = needsWelcome();   // decided before anything below is saved
   const pend = () => { const c = LS.get('stk_pending_friend', ''); if (c) { if (activeP()) friendsSheet(c); else toast('Make a player first, then you can add your friend'); } };
   if (firstTime) showWelcome(pend); else pend();
 })();
-setState('idle'); renderTimerInfo(); renderWho(); wake(); syncSoon(1500);
-window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, welcomeOn: () => welcomeOn };
+setState('idle'); renderTimerInfo(); renderWho(); wake(); syncSoon(1500); setTimeout(checkAsks, 1200);
+window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, friendOne, checkAsks, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, welcomeOn: () => welcomeOn };
