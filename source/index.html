@@ -506,9 +506,8 @@ function padsChanged() {
   }
 }
 const newRid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made when the run starts: a bot's time comes from it
-const nextRid = () => T.next || (T.next = newRid());   // kept until a run uses it, so the time to beat is known before the start
 function start() {
-  T.t0 = performance.now(); T.last = null; T.rid = nextRid(); T.next = ''; raceStart(); setState('running');
+  T.t0 = performance.now(); T.last = null; T.rid = raceId(); raceStart(); setState('running');
   const tick = () => { if (T.state !== 'running') return; const el = performance.now() - T.t0; showTime(fmtMs(el, 2)); raceTick(el); T.raf = requestAnimationFrame(tick); };
   T.raf = requestAnimationFrame(tick);
 }
@@ -601,7 +600,7 @@ function showPicked(el) {
 function paintSub() {
   const el = $('sub'), bot = T.state !== 'done' && curBot(), list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
   if (raceOf(T.last)) { el.textContent = raceSub(); return; }
-  if (bot) { el.innerHTML = '<span class="ttb"><i>Time to beat</i> ' + fmtMs((T.state === 'running' && T.race || botRace(bot, S.fmt, nextRid())).ms) + '</span><span class="ttb2">' + (b ? 'Your best ' + fmtMs(total(b)) : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups) + '</span>'; return; }
+  if (bot) { el.innerHTML = '<span class="ttb"><i>Time to beat</i> ' + fmtMs((T.state === 'running' && T.race || botRace(bot, S.fmt, nextRid(bot, S.fmt))).ms) + '</span><span class="ttb2">' + (b ? 'Your best ' + fmtMs(total(b)) : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups) + '</span>'; return; }
   el.textContent = list.length ? 'Best\u00a0' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg\u00a0of\u00a05\u00a0' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + '\u00a0run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
 }
 function renderTimerInfo() {

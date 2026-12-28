@@ -100,7 +100,7 @@ export const lookLockedBy = (look, earned) => { for (const u of UNLOCKS) if (loo
 /* ---------- bots to race ----------
    id is permanent (wins and unlocks point to it): never renumber or reuse one. Listed easiest first.
    s = skill 1 to 10; at = skill in one pattern when it differs; fum = chance of dropping a cup; wob = how much the time varies;
-   ach = the trophy that unlocks the bot (none = free). */
+   ach = the trophy that unlocks the bot (none = free); also = an older unlock that still works, so nobody loses a bot they had. */
 const L = (body, skin, hairStyle, hairColor, eyes, top, topColor, more) => Object.assign({ body, skin, hairStyle, hairColor, eyes, glasses: 'none', height: 'average', top, topColor, bottom: 'pants', pants: 2, acc: 'none', accColor: 1, freckles: false, num: 7 }, more || {});
 export const BOTS = [
   { id: 1, name: 'Sleepy Sam', title: 'The Snoozer', s: 1, fum: 0.15, wob: 0.12, blurb: 'Yawns between cups. Great for your first race.', look: L('boy', 1, 'messy', 2, 4, 'hoodie', 11, { acc: 'beanie', accColor: 6 }) },
@@ -108,7 +108,7 @@ export const BOTS = [
   { id: 3, name: 'Casual Cleo', title: 'The Chill One', s: 3, fum: 0.12, wob: 0.09, blurb: 'Relaxed and steady. Keeps you honest.', look: L('girl', 4, 'wavy', 1, 2, 'tee', 7, { acc: 'phones', accColor: 0 }) },
   { id: 4, name: 'Quick Quinn', title: 'The Sprinter', s: 4, fum: 0.12, wob: 0.09, ach: 'runs_10', blurb: 'Light hands and gaining speed.', look: L('girl', 2, 'ponytail', 5, 3, 'jersey', 3, { acc: 'headband', accColor: 0, num: 4 }) },
   { id: 5, name: 'Pyramid Pete', title: 'The Tower Builder', s: 5, at: { '333': 4.2, '66': 5.8, '1101': 6.2 }, fum: 0.1, wob: 0.08, ach: 'fmt_1101', blurb: 'Loves tall stacks. Weaker at 3-3-3.', look: L('boy', 5, 'flattop', 0, 0, 'hoodie', 4, { glasses: 'square' }) },
-  { id: 6, name: 'Turbo Tess', title: 'The Daredevil', s: 5.6, fum: 0.2, wob: 0.09, ach: 'streak_3', blurb: 'All speed, no brakes. Sometimes crashes.', look: L('girl', 6, 'spacebuns', 10, 1, 'jersey', 6, { num: 99 }) },
+  { id: 6, name: 'Turbo Tess', title: 'The Daredevil', s: 5.6, fum: 0.2, wob: 0.09, ach: 'race_row5', also: 'streak_3', blurb: 'All speed, no brakes. Sometimes crashes.', look: L('girl', 6, 'spacebuns', 10, 1, 'jersey', 6, { num: 99 }) },
   { id: 7, name: 'Speedy Skye', title: 'The Blur', s: 6, at: { '333': 7.2, 'cyc': 5.2 }, fum: 0.08, wob: 0.07, ach: 's333_5', blurb: 'A blur at 3-3-3. Runs out of puff in the Cycle.', look: L('girl', 0, 'pixie', 11, 4, 'tee', 1, { acc: 'headband', accColor: 9 }) },
   { id: 8, name: 'Cycle Cy', title: 'The Marathon Stacker', s: 6.4, at: { '333': 5.6, 'cyc': 7.6 }, fum: 0.06, wob: 0.06, ach: 'scyc_20', blurb: 'Never forgets a step of the Cycle.', look: L('boy', 7, 'dreads', 0, 1, 'hoodie', 12, { acc: 'cap', accColor: 7 }) },
   { id: 9, name: 'Blitz', title: 'The Lightning Rod', s: 7, fum: 0.07, wob: 0.07, ach: 'bot_5', blurb: 'Done before the thunder.', look: L('boy', 1, 'spiky', 6, 4, 'jersey', 1, { num: 88 }) },
@@ -119,6 +119,7 @@ export const BOTS = [
   { id: 14, name: 'Alpha Rizzler', title: 'The Ultimate Boss', s: 10, fum: 0.05, wob: 0.05, ach: 'alpha_ready', blurb: 'Max speed in every pattern. Zero mercy.', look: L('boy', 2, 'quiff', 6, 4, 'hoodie', 8, { glasses: 'sun', acc: 'crown', accColor: 5 }) }
 ];
 export const botById = id => BOTS.find(b => b.id === id) || null;
+export const botUnlocked = (b, ach) => !b.ach || !!ach[b.ach] || !!(b.also && ach[b.also]);
 /* usual time in seconds for skill 1, 2, ... 10 in each pattern. Skill 10 is Alpha Rizzler: 3 seconds in 3-3-3 (Jeff's pick), everyone else slower. */
 export const BOT_TIMES = {
   '333': [38, 25, 17, 12, 9, 7, 5.6, 4.5, 3.7, 3],

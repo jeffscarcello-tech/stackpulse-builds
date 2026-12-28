@@ -183,6 +183,12 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
   assert.equal(order.length, 14, 'all bots reachable'); assert.equal(order[13], 14, 'Alpha comes last'); assert.ok(me.ach.beat_alpha && me.ach.alpha_ready && me.ach.race_row5);
   x = await call('player/update', { key: rk, body: { avatar: Object.assign({}, look, { acc: 'crown' }) } }); assert.equal(x.status, 200, 'crown unlocked');
   x = await call('player/update', { key: emma, body: { avatar: Object.assign({}, look, { acc: 'crown' }) } }); assert.equal(x.status, 403, 'crown locked for others');
+  // Turbo Tess: 5 race wins in a row, and the old 3-day streak still opens her
+  { const { botUnlocked } = await import('../workers/meta.js'), tess = botById(6);
+    assert.equal(botUnlocked(tess, {}), false); assert.ok(botUnlocked(tess, { race_row5: 1 }) && botUnlocked(tess, { streak_3: 1 })); assert.equal(botUnlocked(botById(14), { streak_3: 1 }), false);
+    const k = (await call('player/new', { ip: '8.8.8.2', body: { name: 'Tessa', avatar: look } })).j.key, go = async (b, i) => (await call('runs', { key: k, body: { runs: [run('tess' + i, '333', 2500, '2026-12-14', { b })] } })).j;
+    assert.equal((await go(6, 0)).runs[0].race, undefined, 'Tess locked at first');
+    let r; for (let i = 1; i <= 5; i++) r = await go(1, i); assert.ok(r.earned.includes('race_row5')); assert.deepEqual((await go(6, 6)).runs[0].race, { b: 6, won: true, first: true }, 'Tess open after 5 in a row'); }
   // a player saved before bots existed
   const old = JSON.parse((await db.prepare('SELECT st FROM players WHERE id = ?1').bind(emma.slice(0, 32)).first()).st); for (const k of ['races', 'raceWins', 'raceRow', 'bestRow', 'bots']) delete old[k];
   await db.prepare('UPDATE players SET st = ?2 WHERE id = ?1').bind(emma.slice(0, 32), JSON.stringify(old)).run();
