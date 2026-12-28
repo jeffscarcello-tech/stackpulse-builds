@@ -1,8 +1,8 @@
 // StackPulse site Worker (loader) — serves the app installed in D1 by stackpulse-updater,
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
-import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botRace, botXp, botsBeaten, XP_WIN } from './meta.js';
+import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botUnlocked, botRace, botXp, botsBeaten, XP_WIN } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l8';                 // loader version (shown in /api/health)
+const LOADER = 'l9';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
@@ -172,7 +172,7 @@ async function postRuns(request, env) {
     /* a race against a bot: the bot's time is worked out here again, and a bot this player hasn't unlocked never counts */
     let race;
     const bot = Number.isInteger(r.b) ? botById(r.b) : null;
-    if (bot && BOARD_FORMATS.includes(f.id) && (ok || dnf) && (!bot.ach || ach[bot.ach])) {
+    if (bot && BOARD_FORMATS.includes(f.id) && (ok || dnf) && botUnlocked(bot, ach)) {
       const won = !dnf && r.ms + pen <= botRace(bot, f.id, rid).ms, first = won && !st.bots[bot.id];
       st.races++;
       if (won) { st.raceWins++; st.raceRow++; st.bestRow = Math.max(st.bestRow, st.raceRow); st.bots[bot.id] = (st.bots[bot.id] || 0) + 1; xp += first ? botXp(bot) : XP_WIN; } else st.raceRow = 0;

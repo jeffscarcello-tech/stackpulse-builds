@@ -25,6 +25,8 @@ async def run(b, w, h):
     await pg.evaluate("sheetBox.scrollTop = 1e5"); await pg.wait_for_timeout(100); await shot('sheet_end')
     await pg.click('[data-bot="14"]'); ok('Beat all 13 other bots' in await txt('#toast') and await pg.evaluate("curBot()") is None, t + 'locked boss says how to unlock it')
     lst = await txt('[data-bot="1"] .sk'); ok('Time to beat' in lst and 'Usually' in await txt('[data-bot="14"] .sk'), t + 'time to beat on the list: ' + ' '.join(lst.split()))
+    await pg.click('#botClose'); await pg.click('#raceBtn'); await pg.wait_for_timeout(150); l2 = await txt('[data-bot="1"] .sk'); ok(l2.split()[-1] != lst.split()[-1], t + 'a new time each time the list opens: ' + l2.split()[-1]); lst = l2
+    ok('Win 5 bot races in a row' in await txt('[data-bot="6"]'), t + 'Turbo Tess says how to unlock her')
     await pg.click('[data-bot="1"]'); ttb = await txt('#sub .ttb'); ok(lst.split()[-1] == ttb.split()[-1], t + 'same time to beat on the timer: ' + ttb)
     ok('Sleepy Sam' in await txt('#raceBtn'), t + 'bot picked')
     # bar: moves while running, shows when the bot is done, pads stay put
@@ -43,6 +45,8 @@ async def run(b, w, h):
     await pg.click('#resetBtn'); await race('win'); ok('You beat Sleepy Sam by 0.42\u00a0s' in await txt('#status'), t + 'win shown'); await shot('won')
     await pg.click('#penBtn'); ok('won by' in await txt('#status'), t + '+2 turns the win into a loss'); await pg.click('#penBtn'); ok('You beat' in await txt('#status'), t + 'and back')
     await pg.click('#dnfBtn'); ok('DNF, so Sleepy Sam wins' in await txt('#status'), t + 'DNF loses'); await pg.click('#dnfBtn'); await pg.click('#resetBtn')
+    v = await pg.evaluate("BOTS.map(b => { const f = '333', u = botUsual(b, f), bot = S.bot; const o = []; let drops = 0; for (let i = 0; i < 400; i++) { const id = nextRid(b, f), x = botRace(b, f, id); o.push(x.ms); drops += x.drop ? 1 : 0; LAST_MS[b.id + ':' + f] = x.ms; delete NEXT[b.id + ':' + f]; } let near = 0; for (let i = 1; i < o.length; i++) if (Math.abs(o[i] - o[i - 1]) < u * .02 - 1) near++; let sw = 0; for (let i = 0; i < 200; i++) { const p = botRace(b, f, nextRid(b, f)).drop; if (!p !== !botRace(b, f, nextRid(b, f, true)).drop) sw++; } delete NEXT[b.id + ':' + f]; delete LAST_MS[b.id + ':' + f]; return [near, sw, Math.abs(drops / 400 - b.fum) < .1, Math.abs(o.reduce((a, c) => a + c) / 400 / u - 1) < .13]; })")
+    ok(all(x == [0, 0, True, True] for x in v), t + 'every bot: next time at least 2% different, still as skilled, reopening the list never adds a dropped cup ' + ('' if all(x == [0, 0, True, True] for x in v) else str(v)))
     # Practice has no race; the pick comes back afterwards
     await pg.evaluate("document.querySelector('#fmts [data-f=free]').click()"); ok(await pg.is_hidden('#raceBtn'), t + 'no races on Practice'); await pg.evaluate("document.querySelector('#fmts [data-f=\"333\"]').click()"); ok('Sleepy Sam' in await txt('#raceBtn'), t + 'pick kept')
     # guest wins move to the first player and count on the server

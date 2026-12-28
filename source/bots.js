@@ -9,7 +9,7 @@ function robotSVG(col, px) {
 }
 const botFace = (b, px) => b.robot ? '<span class="av" style="width:' + px + 'px;height:' + px + 'px">' + robotSVG(b.robot, px) + '</span>' : avatarHtml(b.look, px);
 const myStats = () => { const p = activeP(); return p && meCache(p.id) || { st: {}, ach: {} }; };
-const botOpen = b => !b.ach || !!(myStats().ach || {})[b.ach];
+const botOpen = b => botUnlocked(b, myStats().ach || {});
 /* the bot being raced now: none on Practice, and none if this player hasn't unlocked the one picked earlier */
 function curBot() { const b = botById(S.bot); return b && BOARD_FORMATS.includes(S.fmt) && botOpen(b) ? b : null; }
 
@@ -24,6 +24,25 @@ const winsVs = id => ((myStats().st || {}).bots || {})[id] || 0;
 const waitingWins = id => mine().filter(r => r.b === id && !(ACTIVE && r.up) && raceWon(r)).length;
 const allWins = id => winsVs(id) + waitingWins(id);
 
+/* The next race's run id, one per bot and pattern: made before the run, so the time to beat is known, and used up by it.
+   Each new time is at least 2% away from the last one. Opening the list gives new times too, but keeps "drops a cup" as it was,
+   so nobody can open and close it until a bot is having a bad day. */
+const NEXT = {}, LAST_MS = {};
+function nextRid(b, f, fresh) {
+  const k = b.id + ':' + f, was = NEXT[k];
+  if (was && !fresh) return was;
+  const old = was && botRace(b, f, was), last = old ? old.ms : LAST_MS[k], gap = botUsual(b, f) * 0.02;
+  for (let i = 0; i < 1000; i++) {
+    const id = newRid(), x = botRace(b, f, id);
+    if ((last == null || Math.abs(x.ms - last) >= gap) && (!old || !old.drop === !x.drop)) return NEXT[k] = id;
+  }
+  return NEXT[k] = was || newRid();
+}
+function raceId() {
+  const b = curBot(); if (!b) return newRid();
+  const id = nextRid(b, S.fmt), k = b.id + ':' + S.fmt; LAST_MS[k] = botRace(b, S.fmt, id).ms; delete NEXT[k];
+  return id;
+}
 function raceStart() { const b = curBot(), x = b && botRace(b, S.fmt, T.rid); T.race = x ? { bot: b, ms: x.ms, drop: x.drop, fin: false } : null; }
 /* how far the bot is, 0 to 1. A dropped cup holds it at half way for a moment. */
 function raceAt(R, el) { const run = R.ms - R.drop, half = run / 2; return el < half ? el / run : el < half + R.drop ? 0.5 : Math.min(1, (el - R.drop) / run); }
@@ -68,9 +87,9 @@ function botSheet() {
     const open = botOpen(b), n = allWins(b.id), a = b.ach && achById(b.ach), pr = a && a.prog(me.st || {});
     return '<button class="bot' + (now === b ? ' on' : '') + (open ? '' : ' lk') + (b.id === 14 ? ' boss' : '') + '" data-bot="' + b.id + '">' + botFace(b, 52) + '<span class="bi"><b>' + (open ? '' : '🔒 ') + esc(b.name) + '</b><small>' + esc(b.title) + ' · skill\u00a0' + Math.round(b.s) + '</small>' +
       (open ? '<small>' + esc(b.blurb) + '</small>' + (n ? '<small class="win">🏆 Beaten ' + n + ' time' + (n === 1 ? '' : 's') + '</small>' : '') : '<small>To unlock: ' + esc(a.desc) + (pr[1] > 1 ? ' (' + pr[0] + '\u00a0of\u00a0' + pr[1] + ')' : '') + '</small>') +
-      '</span><span class="sk"><small>' + (open ? 'Time to beat' : 'Usually') + '</small>' + (open ? fmtMs(botRace(b, f, nextRid()).ms) : fmtMs(botUsual(b, f), 1)) + '</span></button>';
+      '</span><span class="sk"><small>' + (open ? 'Time to beat' : 'Usually') + '</small>' + (open ? fmtMs(botRace(b, f, nextRid(b, f, true)).ms) : fmtMs(botUsual(b, f), 1)) + '</span></button>';
   };
-  openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Beat its ' + esc(fmtById(f).name) + ' time to win. Every race is a little different.</p>' +
+  openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Beat its ' + esc(fmtById(f).name) + ' time to win. Its time changes every race.</p>' +
     (ACTIVE ? '' : '<p style="color:var(--yellow);font-weight:800;margin-top:8px">Make a player to unlock more bots and keep your wins.</p>') +
     '<div class="sheetbtns" style="margin-bottom:10px"><button class="btn" id="botNone">No bot, just me</button><button class="btn" id="botClose">Close</button></div>' + BOTS.map(row).join(''),
     box => {
