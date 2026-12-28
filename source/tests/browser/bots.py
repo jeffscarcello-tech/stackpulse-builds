@@ -24,14 +24,21 @@ async def run(b, w, h):
     ok(await pg.locator('.bot').count() == 14 and await pg.locator('.bot.lk').count() == 11, t + '14 bots, 3 free for a guest'); await shot('sheet')
     await pg.evaluate("sheetBox.scrollTop = 1e5"); await pg.wait_for_timeout(100); await shot('sheet_end')
     await pg.click('[data-bot="14"]'); ok('Beat all 13 other bots' in await txt('#toast') and await pg.evaluate("curBot()") is None, t + 'locked boss says how to unlock it')
-    await pg.click('[data-bot="1"]'); ok('Sleepy Sam' in await txt('#raceBtn'), t + 'bot picked')
+    lst = await txt('[data-bot="1"] .sk'); ok('Time to beat' in lst and 'Usually' in await txt('[data-bot="14"] .sk'), t + 'time to beat on the list: ' + ' '.join(lst.split()))
+    await pg.click('[data-bot="1"]'); ttb = await txt('#sub .ttb'); ok(lst.split()[-1] == ttb.split()[-1], t + 'same time to beat on the timer: ' + ttb)
+    ok('Sleepy Sam' in await txt('#raceBtn'), t + 'bot picked')
     # bar: moves while running, shows when the bot is done, pads stay put
-    await pg.keyboard.down('Space'); await pg.wait_for_timeout(750); ok(await pg.is_visible('#raceBar'), t + 'race bar while ready'); await pg.keyboard.up('Space')
+    await pg.keyboard.down('Space'); await pg.wait_for_timeout(750); ok(await pg.is_visible('#raceBar') and await pg.is_visible('#scene') and ttb == await txt('#sub .ttb'), t + 'race bar, bot and time to beat while ready')
+    box = "(() => { const s = document.querySelector('#scene svg').getBoundingClientRect(), a = $('status').getBoundingClientRect(); return [s.top, s.bottom, a.top, s.height]; })()"
+    g = await pg.evaluate(box); ok(g[0] >= 0 and g[1] <= g[2] and g[3] >= 60, t + f'the bot fits above the words {[round(x) for x in g]}')
+    cups0 = await pg.evaluate("[...document.querySelectorAll('.scCup')].map(e => e.getAttribute('transform')).join()"); await pg.keyboard.up('Space')
+    ok(abs(await pg.evaluate('T.race.ms / 1000') - float(ttb.split()[-1])) < .0005, t + 'the race uses the time that was shown')
     await pg.evaluate("T.race.drop = 0; T.t0 -= T.race.ms * .4"); await pg.wait_for_timeout(120)
     wd = await pg.evaluate("parseFloat(raceFill.style.width)"); ok(38 < wd < 45, t + f'bar shows the bot part way ({wd:.0f}%)'); await shot('running')
+    ok(cups0 != await pg.evaluate("[...document.querySelectorAll('.scCup')].map(e => e.getAttribute('transform')).join()"), t + 'the bot has moved its cups')
     ok(abs(await pg.evaluate("padL.getBoundingClientRect().top") - pads) < 1, t + 'pads did not move')
-    await pg.evaluate("T.t0 = performance.now() - T.race.ms - 50"); await pg.wait_for_timeout(120); ok('Done in' in await txt('#raceNow'), t + 'bot finishes first')
-    await pg.keyboard.press('a'); await pg.wait_for_timeout(100); ok('Sleepy Sam won by' in await txt('#status'), t + 'loss shown'); await shot('lost')
+    await pg.evaluate("T.t0 = performance.now() - T.race.ms - 50"); await pg.wait_for_timeout(120); ok('Done in' in await txt('#raceNow'), t + 'bot finishes first'); ok('Done!' in await pg.evaluate("scTxt.textContent"), t + 'the bot says it is done')
+    await pg.keyboard.press('a'); await pg.wait_for_timeout(100); ok('Sleepy Sam won by' in await txt('#status') and await pg.is_hidden('#scene') and not await pg.evaluate("document.body.classList.contains('racing')"), t + 'loss shown, bot leaves'); await shot('lost')
     ok(abs(await pg.evaluate("padL.getBoundingClientRect().top") - pads) < 1, t + 'pads did not move after')
     await pg.click('#resetBtn'); await race('win'); ok('You beat Sleepy Sam by 0.42\u00a0s' in await txt('#status'), t + 'win shown'); await shot('won')
     await pg.click('#penBtn'); ok('won by' in await txt('#status'), t + '+2 turns the win into a loss'); await pg.click('#penBtn'); ok('You beat' in await txt('#status'), t + 'and back')
@@ -56,6 +63,11 @@ async def run(b, w, h):
     ok(await pg.evaluate("winsVs(4)") == 1 and await pg.evaluate("allWins(4)") == 1, t + 'sent when back online')
     await pg.evaluate("go('times')"); ok('beat Quick Quinn' in await txt('#tlist'), t + 'win tag on Times')
     await pg.evaluate("go('timer'); botSheet()"); await pg.click('#botNone'); await race(4000); ok(await pg.evaluate("T.last.b === undefined") and 'Tap Reset' in await txt('#status'), t + 'no bot: plain timer')
+    ok(await pg.is_hidden('#scene'), t + 'no bot drawn without a race')
+    # the moves in every pattern: one cup at a time, every pile back together at the end, whole pyramids in the middle
+    if w == 390:
+        mv = await pg.evaluate("BOARD_FORMATS.map(f => { const { states, moved } = sceneSteps(f); const last = states[states.length - 1]; const one = moved.every((m, i) => m.cup < 0 || states[i].filter((q, c) => q !== states[i + 1][c]).length === 1); const piles = new Set(last.map(q => q.x)).size; return [f, moved.length, one, piles, last.length]; })")
+        ok(all(x[2] for x in mv) and [x[3] for x in mv] == [3, 3, 2, 3, 3] and [x[4] for x in mv] == [9, 12, 12, 12, 12], t + f'cup moves are right {mv}')
     ok(not errs, t + f'no page errors {errs}'); await ctx.close()
 async def main():
     async with async_playwright() as p:
