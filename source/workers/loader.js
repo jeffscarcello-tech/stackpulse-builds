@@ -1,8 +1,8 @@
 // StackPulse site Worker (loader) — serves the app installed in D1 by stackpulse-updater,
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
-import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botRace, botXp, XP_WIN } from './meta.js';
+import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botRace, botXp, botsBeaten, XP_WIN } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l7';                 // loader version (shown in /api/health)
+const LOADER = 'l8';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
@@ -12,6 +12,7 @@ const RUNS_PER_DAY = 1500;           // most runs one player can send in a day
 const BOARD_SIZE = 50;               // rows on each leaderboard
 const MAX_FRIENDS = 100;             // friends per player
 const FRIEND_ADDS_PER_DAY = 40;      // friend codes one player may try per day
+const MAX_ASKS = 30;                 // friend requests that can wait for one player
 // -------------------------------
 
 let appCache = null, appChecked = 0;
@@ -51,7 +52,12 @@ async function tables(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS bests_f ON bests (f, ms)'),
     db.prepare('CREATE TABLE IF NOT EXISTS ratelimit (k TEXT PRIMARY KEY, n INTEGER NOT NULL, until INTEGER NOT NULL)'),
     db.prepare('CREATE TABLE IF NOT EXISTS friends (a TEXT NOT NULL, b TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (a, b))'),
-    db.prepare('CREATE TABLE IF NOT EXISTS fcodes (code TEXT PRIMARY KEY, pid TEXT NOT NULL UNIQUE)')
+    db.prepare('CREATE TABLE IF NOT EXISTS fcodes (code TEXT PRIMARY KEY, pid TEXT NOT NULL UNIQUE)'),
+    /* fasks: a asked to be b's friend (st 0 waiting, 1 b said no, 2 b said no and a took it back). fhide: a keeps their scores from b. offboard: not on the Everyone board. */
+    db.prepare('CREATE TABLE IF NOT EXISTS fasks (a TEXT NOT NULL, b TEXT NOT NULL, st INTEGER NOT NULL DEFAULT 0, at INTEGER NOT NULL, PRIMARY KEY (a, b))'),
+    db.prepare('CREATE INDEX IF NOT EXISTS fasks_b ON fasks (b, st)'),
+    db.prepare('CREATE TABLE IF NOT EXISTS fhide (a TEXT NOT NULL, b TEXT NOT NULL, PRIMARY KEY (a, b))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS offboard (pid TEXT PRIMARY KEY)')
   ]);
   tablesReady = true;
 }
@@ -157,7 +163,7 @@ async function postRuns(request, env) {
         if (st.best[f.id] != null) { st.pbs++; xp += XP_PB; }
         pb = true; st.best[f.id] = tot;
         await db.prepare('INSERT OR REPLACE INTO bests (pid, f, ms, at) VALUES (?1, ?2, ?3, ?4)').bind(p.id, f.id, tot, now).run();
-        const rk = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players q ON q.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND q.hidden = 0').bind(f.id, tot).first();
+        const rk = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players q ON q.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND q.hidden = 0 AND q.id NOT IN (SELECT pid FROM offboard)').bind(f.id, tot).first();
         const rank = (rk ? rk.n : 0) + 1; st.rank[f.id] = st.rank[f.id] ? Math.min(st.rank[f.id], rank) : rank;
       }
       const last = (await db.prepare('SELECT ms, pen, dnf FROM runs WHERE pid = ?1 AND f = ?2 AND (ok = 1 OR dnf = 1) ORDER BY at DESC LIMIT 5').bind(p.id, f.id).all()).results || [];
@@ -183,27 +189,33 @@ async function postRuns(request, env) {
 const weekStart = now => { const d = new Date(now); const dow = (d.getUTCDay() + 6) % 7; d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - dow); return d.getTime(); };
 async function board(request, env, url) {
   const db = env.DB; await tables(db);
+  if (url.searchParams.has('by')) return friendRace(request, env, url);
   const f = url.searchParams.get('f'), range = url.searchParams.get('range') === 'week' ? 'week' : 'all';
   if (!BOARD_FORMATS.includes(f)) return json({ error: 'bad_format' }, 400);
   const me = await auth(request, db);
   const friendsOnly = url.searchParams.get('scope') === 'friends';
   if (friendsOnly && !me) return json({ error: 'no_player' }, 401);
-  /* friends board: only me and my friends (the extra condition is always true on the Everyone board) */
-  const F = friendsOnly ? ' AND (p.id = ?9 OR p.id IN (SELECT b FROM friends WHERE a = ?9))' : ' AND ?9 IS NOT NULL';
+  /* friends board: me and the friends who let me see their scores. Everyone board: not the players who turned it off, nor a player who keeps their scores from me. */
+  const SEEN = ' AND NOT EXISTS (SELECT 1 FROM fhide h WHERE h.a = p.id AND h.b = ?9)';
+  const F = (friendsOnly ? ' AND (p.id = ?9 OR p.id IN (SELECT b FROM friends WHERE a = ?9))' : ' AND p.id NOT IN (SELECT pid FROM offboard)') + SEEN;
   const meId = me ? me.id : '-';
+  const off = !friendsOnly && !!me && !!(await db.prepare('SELECT 1 AS x FROM offboard WHERE pid = ?1').bind(me.id).first());
   let rows, mine = null;
   if (range === 'all') {
     rows = (await db.prepare('SELECT b.pid, b.ms, p.name, p.avatar, p.xp FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND p.hidden = 0' + F + ' ORDER BY b.ms, b.at LIMIT ?2').bind(f, BOARD_SIZE, null, null, null, null, null, null, meId).all()).results || [];
-    if (me) { const b = await db.prepare('SELECT ms FROM bests WHERE pid = ?1 AND f = ?2').bind(me.id, f).first(); if (b) { const r = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND p.hidden = 0' + F).bind(f, b.ms, null, null, null, null, null, null, meId).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
+    if (me && !off) { const b = await db.prepare('SELECT ms FROM bests WHERE pid = ?1 AND f = ?2').bind(me.id, f).first(); if (b) { const r = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players p ON p.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND p.hidden = 0' + F).bind(f, b.ms, null, null, null, null, null, null, meId).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
   } else {
     const ws = weekStart(Date.now());
     rows = (await db.prepare('SELECT r.pid, MIN(r.ms + r.pen) AS ms, p.name, p.avatar, p.xp FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0' + F + ' GROUP BY r.pid ORDER BY ms LIMIT ?3').bind(f, ws, BOARD_SIZE, null, null, null, null, null, meId).all()).results || [];
-    if (me) { const b = await db.prepare('SELECT MIN(ms + pen) AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 AND sat >= ?3').bind(me.id, f, ws).first(); if (b && b.ms != null) { const r = await db.prepare('SELECT COUNT(*) AS n FROM (SELECT r.pid, MIN(r.ms + r.pen) AS m FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0' + F + ' GROUP BY r.pid) WHERE m < ?3').bind(f, ws, b.ms, null, null, null, null, null, meId).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
+    if (me && !off) { const b = await db.prepare('SELECT MIN(ms + pen) AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 AND sat >= ?3').bind(me.id, f, ws).first(); if (b && b.ms != null) { const r = await db.prepare('SELECT COUNT(*) AS n FROM (SELECT r.pid, MIN(r.ms + r.pen) AS m FROM runs r JOIN players p ON p.id = r.pid WHERE r.f = ?1 AND r.ok = 1 AND r.sat >= ?2 AND p.hidden = 0' + F + ' GROUP BY r.pid) WHERE m < ?3').bind(f, ws, b.ms, null, null, null, null, null, meId).first(); mine = { rank: r.n + 1, ms: b.ms }; } }
   }
-  const players = friendsOnly ? (await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1').bind(meId).first()).n + 1 : (await db.prepare('SELECT COUNT(*) AS n FROM bests WHERE f = ?1').bind(f).first()).n;
-  return json({ f, range, scope: friendsOnly ? 'friends' : 'all', rows: rows.map((r, i) => ({ rank: i + 1, me: !!(me && r.pid === me.id), name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, ms: r.ms })), mine, players, resets: range === 'week' ? weekStart(Date.now()) + 7 * 86400000 : null });
+  const players = friendsOnly ? (await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1').bind(meId).first()).n + 1 : (await db.prepare('SELECT COUNT(*) AS n FROM bests WHERE f = ?1 AND pid NOT IN (SELECT pid FROM offboard)').bind(f).first()).n;
+  const codes = friendsOnly ? await friendCodes(db, meId) : {};
+  return json({ f, range, scope: friendsOnly ? 'friends' : 'all', off, rows: rows.map((r, i) => ({ rank: i + 1, me: !!(me && r.pid === me.id), code: codes[r.pid], name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, ms: r.ms })), mine, players, resets: range === 'week' ? weekStart(Date.now()) + 7 * 86400000 : null });
 }
-/* ---------- friends: a short code per player; adding is two-way, so each shows on the other's Friends board ---------- */
+/* ---------- friends ----------
+   A short code per player. Typing a code only asks: the other player has to say yes before either sees anything (children use this, and codes get passed on).
+   Being friends is two-way; each player can then keep their own scores from any one friend. A refusal or a hidden friend is never announced to the other side. */
 const CODE_ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 async function myCode(db, pid) {
   const r = await db.prepare('SELECT code FROM fcodes WHERE pid = ?1').bind(pid).first();
@@ -217,44 +229,115 @@ async function myCode(db, pid) {
   throw new Error('no_code');
 }
 const normCode = v => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
-async function friendList(db, pid) {
-  const rows = (await db.prepare('SELECT p.name, p.avatar, p.xp, c.code FROM friends f JOIN players p ON p.id = f.b LEFT JOIN fcodes c ON c.pid = f.b WHERE f.a = ?1 ORDER BY p.name COLLATE NOCASE').bind(pid).all()).results || [];
-  return rows.map(r => ({ name: r.name, avatar: JSON.parse(r.avatar), level: levelFor(r.xp).level, code: r.code }));
+async function friendCodes(db, pid) { return Object.fromEntries(((await db.prepare('SELECT c.pid, c.code FROM friends f JOIN fcodes c ON c.pid = f.b WHERE f.a = ?1').bind(pid).all()).results || []).map(r => [r.pid, r.code])); }
+/* everything the friends screen shows. hid: they keep their scores from me; the app gets the same answer as for a friend with no runs, so nobody is told they were left out. */
+async function friendView(db, pid) {
+  const all = async sql => (await db.prepare(sql).bind(pid).all()).results || [];
+  const fr = await all('SELECT p.name, p.avatar, p.xp, c.code, EXISTS (SELECT 1 FROM fhide h WHERE h.a = f.b AND h.b = ?1) AS hid, EXISTS (SELECT 1 FROM fhide h WHERE h.a = ?1 AND h.b = f.b) AS mine FROM friends f JOIN players p ON p.id = f.b LEFT JOIN fcodes c ON c.pid = f.b WHERE f.a = ?1 ORDER BY p.name COLLATE NOCASE');
+  const asks = await all('SELECT p.name, p.avatar, c.code FROM fasks k JOIN players p ON p.id = k.a JOIN fcodes c ON c.pid = k.a WHERE k.b = ?1 AND k.st = 0 ORDER BY k.at');
+  const sent = await all('SELECT p.name, c.code FROM fasks k JOIN players p ON p.id = k.b JOIN fcodes c ON c.pid = k.b WHERE k.a = ?1 AND k.st < 2 ORDER BY k.at');
+  return { code: await myCode(db, pid), everyone: !(await db.prepare('SELECT 1 AS x FROM offboard WHERE pid = ?1').bind(pid).first()),
+    friends: fr.map(r => ({ name: r.name, avatar: JSON.parse(r.avatar), level: r.hid || !r.xp ? null : levelFor(r.xp).level, code: r.code, sees: !r.mine })),
+    asks: asks.map(r => ({ name: r.name, avatar: JSON.parse(r.avatar), code: r.code })), sent };
+}
+const friendCount = async (db, pid) => (await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1').bind(pid).first()).n;
+async function makeFriends(db, a, b) {
+  const now = Date.now();
+  await db.batch([
+    db.prepare('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?1, ?2, ?3)').bind(a, b, now),
+    db.prepare('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?1, ?2, ?3)').bind(b, a, now),
+    db.prepare('DELETE FROM fasks WHERE (a = ?1 AND b = ?2) OR (a = ?2 AND b = ?1)').bind(a, b)
+  ]);
+}
+const weekRuns = async (db, pid) => (await db.prepare('SELECT COUNT(*) AS n FROM runs WHERE pid = ?1 AND sat >= ?2').bind(pid, weekStart(Date.now())).first()).n;
+/* what one friend may see of another: totals and bests only. Never dates, times of day or a list of runs. */
+async function progressOf(db, p) {
+  const st = Object.assign(blankStats(), JSON.parse(p.st)), ach = JSON.parse(p.ach);
+  const live = st.lastDay && st.lastDay >= new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10);   // a streak that has ended shows 0 (2 days: time zones)
+  return { name: p.name, avatar: JSON.parse(p.avatar), level: levelFor(p.xp).level, streak: live ? st.streak : 0, runs: st.runs, week: await weekRuns(db, p.id), trophies: Object.keys(ach).length, bots: botsBeaten(st), best: st.best, latest: Object.keys(ach).sort((a, b) => ach[b] - ach[a]).slice(0, 3) };
 }
 async function friendsApi(request, env, op) {
   const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
-  if (op === '' && request.method === 'GET') return json({ code: await myCode(db, p.id), friends: await friendList(db, p.id) });
+  if (op === '' && request.method === 'GET') return json(await friendView(db, p.id));
+  if (request.method !== 'POST') return json({ error: 'not_found' }, 404);
   const b = await body(request); if (!b) return json({ error: 'bad_request' }, 400);
+  if (op === 'everyone') {
+    await (b.on ? db.prepare('DELETE FROM offboard WHERE pid = ?1') : db.prepare('INSERT OR IGNORE INTO offboard (pid) VALUES (?1)')).bind(p.id).run();
+    return json(await friendView(db, p.id));
+  }
   const code = normCode(b.code);
   if (code.length !== 6) return json({ error: 'bad_code' }, 400);
-  if (op === 'add' && request.method === 'POST') {
-    if (await hit(db, 'fr:' + p.id, FRIEND_ADDS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
-    const t = await db.prepare('SELECT pid FROM fcodes WHERE code = ?1').bind(code).first();
-    if (!t) return json({ error: 'no_such_code' }, 404);
-    if (t.pid === p.id) return json({ error: 'own_code' }, 400);
-    const n = (await db.prepare('SELECT COUNT(*) AS n FROM friends WHERE a = ?1').bind(p.id).first()).n;
-    if (n >= MAX_FRIENDS) return json({ error: 'too_many' }, 400);
-    const now = Date.now();
-    await db.batch([
-      db.prepare('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?1, ?2, ?3)').bind(p.id, t.pid, now),
-      db.prepare('INSERT OR IGNORE INTO friends (a, b, at) VALUES (?1, ?2, ?3)').bind(t.pid, p.id, now)
-    ]);
-    const who = await db.prepare('SELECT name FROM players WHERE id = ?1').bind(t.pid).first();
-    return json({ added: who ? who.name : '', code: await myCode(db, p.id), friends: await friendList(db, p.id) });
+  if (op === 'add' && await hit(db, 'fr:' + p.id, FRIEND_ADDS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
+  const t = await db.prepare('SELECT p.* FROM fcodes c JOIN players p ON p.id = c.pid WHERE c.code = ?1').bind(code).first();
+  if (!t) return json({ error: 'no_such_code' }, 404);
+  if (t.id === p.id) return json({ error: 'own_code' }, 400);
+  const row = async (sql, a, c) => db.prepare(sql).bind(a, c).first();
+  const friends = !!(await row('SELECT 1 AS x FROM friends WHERE a = ?1 AND b = ?2', p.id, t.id));
+  if (op === 'add') {
+    if (friends) return json(Object.assign({ added: t.name, already: true }, await friendView(db, p.id)));
+    if (await friendCount(db, p.id) >= MAX_FRIENDS) return json({ error: 'too_many' }, 400);
+    const theirs = await row('SELECT st FROM fasks WHERE a = ?1 AND b = ?2', t.id, p.id);
+    if (theirs && theirs.st < 2) {   // they asked first and I typed their code: that is a yes from both
+      if (await friendCount(db, t.id) >= MAX_FRIENDS) return json({ error: 'they_full' }, 400);
+      await makeFriends(db, p.id, t.id); return json(Object.assign({ added: t.name }, await friendView(db, p.id)));
+    }
+    if (!(await row('SELECT 1 AS x FROM fasks WHERE a = ?1 AND b = ?2', p.id, t.id)) && (await db.prepare('SELECT COUNT(*) AS n FROM fasks WHERE b = ?1 AND st = 0').bind(t.id).first()).n >= MAX_ASKS) return json({ error: 'slow_down' }, 429);
+    await myCode(db, p.id);
+    /* asking again after a no stays a no, and looks the same as waiting */
+    await db.prepare('INSERT INTO fasks (a, b, st, at) VALUES (?1, ?2, 0, ?3) ON CONFLICT (a, b) DO UPDATE SET st = MIN(st, 1)').bind(p.id, t.id, Date.now()).run();
+    return json(Object.assign({ added: t.name, waiting: true }, await friendView(db, p.id)));
   }
-  if (op === 'remove' && request.method === 'POST') {
-    const t = await db.prepare('SELECT pid FROM fcodes WHERE code = ?1').bind(code).first();
-    if (t) await db.batch([
-      db.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2').bind(p.id, t.pid),
-      db.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2').bind(t.pid, p.id)
+  if (op === 'answer') {
+    const ask = await row('SELECT st FROM fasks WHERE a = ?1 AND b = ?2 AND st = 0', t.id, p.id);
+    if (!ask) return json(Object.assign({ gone: !friends }, await friendView(db, p.id)));
+    if (b.yes) {
+      if (await friendCount(db, p.id) >= MAX_FRIENDS) return json({ error: 'too_many' }, 400);
+      if (await friendCount(db, t.id) >= MAX_FRIENDS) return json({ error: 'they_full' }, 400);
+      await makeFriends(db, p.id, t.id);
+    } else await db.prepare('UPDATE fasks SET st = 1 WHERE a = ?1 AND b = ?2').bind(t.id, p.id).run();
+    return json(await friendView(db, p.id));
+  }
+  if (op === 'cancel') {
+    await db.batch([
+      db.prepare('DELETE FROM fasks WHERE a = ?1 AND b = ?2 AND st = 0').bind(p.id, t.id),
+      db.prepare('UPDATE fasks SET st = 2 WHERE a = ?1 AND b = ?2').bind(p.id, t.id)
     ]);
-    return json({ code: await myCode(db, p.id), friends: await friendList(db, p.id) });
+    return json(await friendView(db, p.id));
+  }
+  if (op === 'remove') {   // a "keep my scores from them" choice stays, in case they become friends again
+    await db.batch([
+      db.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2').bind(p.id, t.id),
+      db.prepare('DELETE FROM friends WHERE a = ?1 AND b = ?2').bind(t.id, p.id)
+    ]);
+    return json(await friendView(db, p.id));
+  }
+  if (!friends) return json({ error: 'not_friends' }, 403);
+  if (op === 'see') {
+    await (b.see ? db.prepare('DELETE FROM fhide WHERE a = ?1 AND b = ?2') : db.prepare('INSERT OR IGNORE INTO fhide (a, b) VALUES (?1, ?2)')).bind(p.id, t.id).run();
+    return json(await friendView(db, p.id));
+  }
+  if (op === 'one') {
+    const hid = await row('SELECT 1 AS x FROM fhide WHERE a = ?1 AND b = ?2', t.id, p.id);
+    return json({ me: await progressOf(db, p), them: hid || !t.xp ? { name: t.name, avatar: JSON.parse(t.avatar), none: true } : await progressOf(db, t) });
   }
   return json({ error: 'not_found' }, 404);
 }
+/* the other friends boards: runs, level, trophies, bots beaten (by=...), for me and the friends who let me see */
+async function friendRace(request, env, url) {
+  const db = env.DB, me = await auth(request, db); if (!me) return json({ error: 'no_player' }, 401);
+  const by = url.searchParams.get('by'), week = url.searchParams.get('range') === 'week' && (by === 'runs' || by === 'trophies'), ws = weekStart(Date.now());
+  if (!['runs', 'level', 'trophies', 'bots'].includes(by)) return json({ error: 'bad_board' }, 400);
+  const ps = (await db.prepare('SELECT p.* FROM players p WHERE p.hidden = 0 AND (p.id = ?1 OR (p.id IN (SELECT b FROM friends WHERE a = ?1) AND NOT EXISTS (SELECT 1 FROM fhide h WHERE h.a = p.id AND h.b = ?1)))').bind(me.id).all()).results || [];
+  const wk = by === 'runs' && week ? Object.fromEntries(((await db.prepare('SELECT pid, COUNT(*) AS n FROM runs WHERE sat >= ?2 AND (pid = ?1 OR pid IN (SELECT b FROM friends WHERE a = ?1)) GROUP BY pid').bind(me.id, ws).all()).results || []).map(r => [r.pid, r.n])) : {};
+  const score = p => { const st = JSON.parse(p.st), ach = JSON.parse(p.ach); return by === 'level' ? p.xp : by === 'bots' ? botsBeaten(st) : by === 'trophies' ? Object.values(ach).filter(t => !week || t >= ws).length : week ? wk[p.id] || 0 : st.runs; };
+  const codes = await friendCodes(db, me.id);
+  const rows = ps.map(p => ({ me: p.id === me.id, code: codes[p.id], name: p.name, avatar: JSON.parse(p.avatar), level: levelFor(p.xp).level, n: score(p) })).filter(r => r.n > 0).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  rows.forEach((r, i) => { r.rank = i && rows[i - 1].n === r.n ? rows[i - 1].rank : i + 1; });   // a tie shares the place
+  return json({ by, range: week ? 'week' : 'all', scope: 'friends', rows, mine: null, players: await friendCount(db, me.id) + 1 });
+}
 async function api(request, env, op, url) {
   if (op === 'player/new' && request.method === 'POST') return newPlayer(request, env);
-  if (op === 'me') { const p = await auth(request, env.DB); return p ? json({ player: pub(p) }) : json({ error: 'no_player' }, 401); }
+  if (op === 'me') { const p = await auth(request, env.DB); return p ? json({ player: pub(p), asks: (await env.DB.prepare('SELECT COUNT(*) AS n FROM fasks WHERE b = ?1 AND st = 0').bind(p.id).first()).n }) : json({ error: 'no_player' }, 401); }
   if (op === 'player/update' && request.method === 'POST') return updatePlayer(request, env);
   if (op === 'runs' && request.method === 'POST') return postRuns(request, env);
   if (op === 'board') return board(request, env, url);

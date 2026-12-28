@@ -157,6 +157,27 @@ input.txt.code{text-transform:uppercase;letter-spacing:.2em;font-weight:900;text
 .brow .nm b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .brow .nm small{color:var(--muted);font-size:12px}
 .brow .tm{font-weight:900;font-size:19px;font-variant-numeric:tabular-nums}
+button.brow{width:100%;text-align:left}
+.brow .tm small{font-size:12px;color:var(--muted);font-weight:700}
+#scr-board [hidden]{display:none}
+/* friends: requests, who sees my scores, side by side */
+.card.ask{border-color:var(--yellow);margin-bottom:12px}
+.card.ask .prow,#frSent .prow:last-child,.fr .prow{border-bottom:0}
+.fr{border-bottom:1px solid var(--line);padding:4px 0 10px}
+.fr:last-child{border-bottom:0}
+.fr .prow .pn{min-height:44px}
+.fr .cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.frsee{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:15px}
+.frwarn{color:var(--yellow);font-weight:700;font-size:14px;margin-top:8px}
+.vshead{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:center;text-align:center;margin-bottom:12px}
+.vshead .av{margin:0 auto 4px}
+.vshead b{display:block;overflow-wrap:anywhere}
+.vshead i{font-style:normal;font-weight:900;color:var(--muted)}
+.vs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr) minmax(0,1fr);gap:6px;align-items:center;min-height:40px;border-bottom:1px solid var(--line);text-align:center}
+.vs:last-child{border-bottom:0}
+.vs b{font-size:17px;font-weight:900;font-variant-numeric:tabular-nums}
+.vs b.up{color:var(--yellow)}
+.vs span{color:var(--muted);font-size:13px;font-weight:700}
 .bnote{color:var(--muted);font-size:13px;text-align:center;margin:10px 0}
 /* trophies */
 .hero{display:flex;gap:14px;align-items:center}
@@ -202,6 +223,8 @@ input.txt{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--l
 .tabs button{flex:1;min-width:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11px;font-weight:800;color:var(--muted)}
 .tabs button i{font-style:normal;font-size:22px}
 .tabs button.on{color:#fff}
+.tabs button{position:relative}
+#askDot{position:absolute;top:4px;left:calc(50% + 14px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d3154f;color:#fff;font-style:normal;font-size:12px;line-height:18px;text-align:center}
 /* update banner, toast, sheet */
 #upd{position:fixed;left:calc(12px + var(--safeL));right:calc(12px + var(--safeR));bottom:calc(70px + var(--safeB));z-index:60;display:none;align-items:center;gap:10px;background:linear-gradient(135deg,var(--blue),#6a47ff);border-radius:16px;padding:10px 12px;font-weight:800;box-shadow:0 8px 30px #0008}
 #upd.on{display:flex}
@@ -303,8 +326,9 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
     <h2>Leaderboard</h2>
     <div class="fmts" id="bfmts"></div>
     <div class="seg wide" id="bscope"><button data-v="all">🌎 Everyone</button><button data-v="friends">👋 Friends</button></div>
+    <div class="fmts" id="bby" hidden></div>
     <div class="seg wide" id="brange"><button data-v="week">This week</button><button data-v="all">All time</button></div>
-    <div class="frbar" id="frbar" hidden><button class="btn main" id="frAdd">👋 Add a friend</button><button class="btn" id="frMine">My code</button></div>
+    <div class="frbar" id="frbar" hidden><button class="btn main" id="frAdd">👋 Add a friend</button><button class="btn" id="frMine">🔒 Who sees me</button></div>
     <div id="blist"></div>
   </section>
 
@@ -348,7 +372,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
 
   <nav class="tabs" id="tabs">
     <button data-s="timer" class="on"><i>⏱</i>Timer</button>
-    <button data-s="board"><i>🏆</i>Board</button>
+    <button data-s="board"><i>🏆</i>Board<em id="askDot" hidden></em></button>
     <button data-s="trophies"><i>🎖</i>Trophies</button>
     <button data-s="times"><i>📋</i>Times</button>
     <button data-s="settings"><i>⚙️</i>Settings</button>
@@ -428,7 +452,7 @@ const bothDown = () => down.L.size > 0 && down.R.size > 0;
 function fitTime() { const t = $('time'), room = t.parentElement.clientWidth; t.style.fontSize = ''; if (room && t.offsetWidth > room) t.style.fontSize = Math.floor(parseFloat(getComputedStyle(t).fontSize) * room / t.offsetWidth) + 'px'; }
 function showTime(s) { const t = $('time'), n = t.textContent.length; t.textContent = s; if (s.length !== n) fitTime(); }
 new ResizeObserver(fitTime).observe($('time').parentElement);
-addEventListener('resize', () => { ['fmts', 'bfmts', 'tfmts'].forEach(id => showPicked($(id))); });
+addEventListener('resize', () => { ['fmts', 'bfmts', 'bby', 'tfmts'].forEach(id => showPicked($(id))); });
 function setState(st) {
   T.state = st;
   const time = $('time');

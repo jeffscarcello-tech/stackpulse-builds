@@ -69,7 +69,7 @@ async def main():
         await pg.click('#wlHere'); await pg.click('#wlGo'); await pg.wait_for_timeout(100); ok('Make a player first' in (await pg.text_content('#toast') or ''), 'invite: staying in the browser carries on with the invite'); await ctx.close()
         ctx, pg = await opened(b, 390, 844, IOS, ICON); await pg.click('#wlGo'); await pg.click('#who'); await pg.click('#plNew'); await pg.fill('#edName', 'Ben W'); await pg.click('#edGo'); await pg.wait_for_timeout(900)
         await pg.click('.tabs button[data-s=board]'); await pg.click('#bscope button[data-v=friends]'); await pg.click('#frAdd'); await pg.wait_for_timeout(500); await pg.fill('#frIn', code); await pg.click('#frGo'); await pg.wait_for_timeout(700)
-        ok('Ann W' in await pg.text_content('#frList'), 'invite: typing the code from the icon, as the card says, adds the friend'); await ctx.close()
+        ok('Ann W' in await pg.text_content('#frSent'), 'invite: typing the code from the icon, as the card says, asks the friend'); await ctx.close()
         # never shown: player link, or anything already saved
         ctx, pg = await opened(b, 390, 844, IOS, '', '#p=' + key); await pg.wait_for_timeout(600); ok(await pg.is_hidden('#welcome') and len(await pg.evaluate('window.__STK.active()')) == 32, 'player link: no card, player opens'); await ctx.close()
         for k, v in [('stk_times', '[{"id":"a","f":"333","ms":3000,"at":1,"pen":0,"dnf":false,"p":"","up":0}]'), ('stk_set', '{"fmt":"cyc"}')]:
