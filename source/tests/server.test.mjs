@@ -109,13 +109,50 @@ x = await call('friends/add', { key: emma, body: { code: emmaCode } }); assert.e
 x = await call('friends/add', { key: emma, body: { code: 'ZZZZZZ' } }); assert.equal(x.status, 404);
 x = await call('board?f=333&range=all&scope=friends', { key: emma }); assert.equal(x.j.rows.length, 1, 'no friends: just me'); assert.equal(x.j.rows[0].me, true);
 x = await call('board?f=333&range=all&scope=friends'); assert.equal(x.status, 401);
-x = await call('friends/add', { key: max, body: { code: emmaCode.toLowerCase().slice(0, 3) + '-' + emmaCode.slice(3) } }); assert.equal(x.j.added, 'Emma', 'code typed in lower case with a dash works'); assert.equal(x.j.friends[0].name, 'Emma');
+x = await call('friends/add', { key: max, body: { code: emmaCode.toLowerCase().slice(0, 3) + '-' + emmaCode.slice(3) } }); assert.equal(x.j.added, 'Emma', 'code typed in lower case with a dash works'); assert.equal(x.j.waiting, true);
+// nothing is shared until Emma says yes
+assert.equal(x.j.friends.length, 0); assert.deepEqual(x.j.sent, [{ name: 'Emma', code: emmaCode }]); const maxCode = x.j.code;
+x = await call('board?f=333&range=all&scope=friends', { key: max }); assert.deepEqual(x.j.rows.map(r => r.name), ['Max'], 'asking shows nothing yet');
+x = await call('friends/one', { key: max, body: { code: emmaCode } }); assert.equal(x.status, 403); x = await call('friends/see', { key: max, body: { code: emmaCode, see: false } }); assert.equal(x.status, 403);
+x = await call('friends/answer', { key: max, body: { code: emmaCode, yes: true } }); assert.equal(x.j.friends.length, 0, 'the asker cannot say yes for the other side');
+x = await call('me', { key: emma }); assert.equal(x.j.asks, 1); x = await call('friends', { key: emma }); assert.equal(x.j.asks[0].name, 'Max'); assert.equal(x.j.friends.length, 0);
+// no: Max is not told, asking again stays a no, and cancelling then asking again too
+x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: false } }); assert.equal(x.j.asks.length, 0);
+x = await call('friends', { key: max }); assert.equal(x.j.sent.length, 1, 'still just waiting');
+x = await call('friends/add', { key: max, body: { code: emmaCode } }); assert.equal(x.j.waiting, true); x = await call('friends/cancel', { key: max, body: { code: emmaCode } }); assert.equal(x.j.sent.length, 0);
+x = await call('friends/add', { key: max, body: { code: emmaCode } }); assert.equal(x.j.sent.length, 1); assert.equal((await call('me', { key: emma })).j.asks, 0, 'never bothered again');
+// Emma changes her mind by typing Max's code: friends at once
+x = await call('friends/add', { key: emma, body: { code: maxCode } }); assert.equal(x.j.waiting, undefined); assert.equal(x.j.friends[0].name, 'Max'); assert.equal((await call('friends', { key: max })).j.sent.length, 0);
 x = await call('friends', { key: emma }); assert.equal(x.j.friends.length, 1); assert.equal(x.j.friends[0].name, 'Max', 'adding is two-way');
 x = await call('board?f=333&range=all&scope=friends', { key: emma }); assert.deepEqual(x.j.rows.map(r => r.name), ['Max', 'Emma']); assert.equal(x.j.mine.rank, 2);
 x = await call('board?f=333&range=week&scope=friends', { key: emma }); assert.deepEqual(x.j.rows.map(r => r.name), ['Max', 'Emma'], 'week friends board leaves out Zed');
 x = await call('board?f=333&range=all', { key: emma }); assert.ok(x.j.rows.some(r => r.name === 'Zed'), 'everyone board still has Zed');
+// friend races and side by side
+for (const [by, range] of [['runs', 'all'], ['runs', 'week'], ['level', 'all'], ['trophies', 'all'], ['trophies', 'week']]) { x = await call('board?by=' + by + '&range=' + range, { key: emma }); assert.equal(x.status, 200); assert.deepEqual(x.j.rows.map(r => r.name).sort(), ['Emma', 'Max'], by + ' ' + range); assert.ok(x.j.rows[0].n >= x.j.rows[1].n && x.j.rows[1].n > 0); assert.equal(x.j.rows.find(r => !r.me).code, maxCode); }
+x = await call('board?by=runs&range=all', { key: emma }); assert.equal(x.j.rows[0].name, 'Emma'); assert.equal(x.j.rows[1].n, 2);
+x = await call('board?by=bots', { key: emma }); assert.equal(x.j.rows.length, 0, 'nobody at nought'); x = await call('board?by=xx', { key: emma }); assert.equal(x.status, 400); x = await call('board?by=runs'); assert.equal(x.status, 401);
+x = await call('friends/one', { key: emma, body: { code: maxCode } }); assert.equal(x.j.them.name, 'Max'); assert.equal(x.j.them.best['333'], 2500); assert.equal(x.j.them.week, 2); assert.ok(x.j.them.latest.length === 3);
+assert.deepEqual(Object.keys(x.j.them).sort(), ['avatar', 'best', 'bots', 'latest', 'level', 'name', 'runs', 'streak', 'trophies', 'week'], 'a friend gets totals only: no id, dates or times of day');
+assert.equal(x.j.me.streak, 0, 'an old streak shows 0');
+// Emma keeps her scores from Max: gone for him everywhere, with nothing said; Emma still sees Max; Zed is not affected
+x = await call('friends/see', { key: emma, body: { code: maxCode, see: false } }); assert.equal(x.j.friends[0].sees, false);
+const maxSees = async () => { const o = {}; for (const u of ['f=333&range=all&scope=friends', 'f=333&range=week&scope=friends', 'f=333&range=all', 'f=333&range=week', 'by=runs&range=all', 'by=runs&range=week', 'by=level', 'by=trophies']) o[u] = (await call('board?' + u, { key: max })).j; return o; };
+for (const [u, b] of Object.entries(await maxSees())) { assert.ok(!b.rows.some(r => r.name === 'Emma'), 'Max cannot see Emma on ' + u); assert.ok(b.rows.some(r => r.me)); }
+x = await call('friends/one', { key: max, body: { code: emmaCode } }); assert.deepEqual(Object.keys(x.j.them).sort(), ['avatar', 'name', 'none']);
+x = await call('friends', { key: max }); assert.equal(x.j.friends[0].level, null); assert.ok(!/hid|mine/.test(JSON.stringify(Object.keys(x.j.friends[0]))), 'Max is not told'); assert.equal(x.j.friends[0].sees, true);
+x = await call('board?f=333&range=all&scope=friends', { key: emma }); assert.deepEqual(x.j.rows.map(r => r.name), ['Max', 'Emma'], 'Emma still sees Max and herself');
+x = await call('board?f=333&range=all', { key: zed }); assert.ok(x.j.rows.some(r => r.name === 'Emma'));
+// off the Everyone board: gone for all but friends who may see
+x = await call('friends/everyone', { key: emma, body: { on: false } }); assert.equal(x.j.everyone, false);
+for (const range of ['all', 'week']) { for (const k of [zed, undefined, emma]) { x = await call('board?f=333&range=' + range, k ? { key: k } : {}); assert.ok(!x.j.rows.some(r => r.name === 'Emma')); } assert.equal(x.j.mine, null); assert.equal(x.j.off, true); }
+await call('friends/see', { key: emma, body: { code: maxCode, see: true } }); x = await call('board?f=333&range=all&scope=friends', { key: max }); assert.ok(x.j.rows.some(r => r.name === 'Emma'), 'friends still see her'); x = await call('board?f=333&range=all', { key: max }); assert.ok(!x.j.rows.some(r => r.name === 'Emma'));
+x = await call('friends/everyone', { key: emma, body: { on: true } }); assert.equal(x.j.everyone, true); x = await call('board?f=333&range=all', { key: emma }); assert.ok(x.j.rows.some(r => r.me)); assert.equal(x.j.off, false);
+await call('friends/see', { key: emma, body: { code: maxCode, see: false } });
 x = await call('friends/remove', { key: emma, body: { code: x.j.rows.length && (await call('friends', { key: max })).j.code } }); assert.equal(x.j.friends.length, 0);
 x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0, 'removing is two-way');
+// a removed friend can't let themselves back in, and the hidden choice is still there after a new yes
+await call('friends/add', { key: max, body: { code: emmaCode } }); x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0);
+x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true } }); assert.equal(x.j.friends[0].sees, false); x = await call('friends/add', { key: max, body: { code: emmaCode } }); assert.equal(x.j.already, true);
 // ---------- bots ----------
 { const { BOTS, BOT_TIMES, BOARD_FORMATS, FORMATS, botRace, botUsual, botXp, botById, lookLockedBy } = await import('../workers/meta.js');
   assert.deepEqual(BOTS.map(b => b.id), BOTS.map((_, i) => i + 1), 'bot ids never move'); assert.equal(BOTS[13].name, 'Alpha Rizzler');

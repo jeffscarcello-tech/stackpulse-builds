@@ -36,8 +36,17 @@ async def run(b, w, h, tag):
     ok(await bpg.is_visible('#frIn'), f'{w}px: invite link opens the friends box after making a player')
     ok((await bpg.input_value('#frIn')) == code, f'{w}px: code filled in from the link')
     await bpg.click('#frGo'); await bpg.wait_for_timeout(800)
-    ok(('Ann' + tag) in (await bpg.text_content('#toast') or ''), f'{w}px: added toast names the friend')
-    ok(('Ann' + tag) in await bpg.text_content('#frList'), f'{w}px: friend listed')
+    ok('Asked Ann' + tag in (await bpg.text_content('#toast') or ''), f'{w}px: toast says Ann was asked')
+    ok('Waiting for their yes' in await bpg.text_content('#frSent') and ('Ann' + tag) not in await bpg.text_content('#frList'), f'{w}px: waiting, not friends yet')
+    # Ann is told (a number on Board, a tip on the timer) and says yes
+    await a.evaluate("window.__STK.checkAsks()"); await a.wait_for_timeout(500)
+    ok(await a.is_visible('#askDot') and await a.text_content('#askDot') == '1', f'{w}px: Ann gets a 1 on the Board tab')
+    ok('wants to be your friend' in await a.text_content('#nudgeGo'), f'{w}px: and a tip on the timer')
+    await a.click('#frDone'); await a.click('#frAdd'); await a.wait_for_timeout(600)
+    ok(('Ben' + tag + ' wants to be friends') in await a.text_content('#frAsks'), f'{w}px: the request names Ben')
+    await a.screenshot(path=f'{OUT}/friends_ask_{w}.png')
+    await a.click('[data-yes]'); await a.wait_for_timeout(600)
+    ok(('Ben' + tag) in await a.text_content('#frList') and not await a.is_visible('#askDot'), f'{w}px: friends after the yes, number gone')
     await bpg.click('#frDone'); await bpg.wait_for_timeout(300)
     await runOnce(bpg, 1200); await bpg.wait_for_timeout(1200)
     # two-way: Ann's friends board now has Ben, sorted by time
@@ -49,6 +58,28 @@ async def run(b, w, h, tag):
     await a.screenshot(path=f'{OUT}/friends_board_{w}.png', full_page=True)
     await bpg.evaluate("window.__STK.go('board')"); await bpg.wait_for_timeout(300); await bpg.click('#bscope button[data-v=friends]'); await bpg.wait_for_timeout(800)
     ok(('Ann' + tag) in await bpg.text_content('#blist'), f'{w}px: Ben sees Ann too')
+    # side by side
+    await a.click('#blist [data-one]'); await a.wait_for_timeout(600)
+    t = await a.text_content('#f1'); ok('Best times' in t and 'Bots beaten' in t and ('Ben' + tag) in t, f'{w}px: tapping Ben compares us')
+    await a.screenshot(path=f'{OUT}/friends_one_{w}.png'); await a.click('#f1Back')
+    # the other races
+    for by, word in (('runs', '1 run'), ('level', 'XP'), ('trophies', 'troph'), ('bots', 'No bots')):
+        await a.click(f'#bby [data-by={by}]'); await a.wait_for_timeout(500)
+        ok(word in await a.inner_text('#blist') and not await a.is_visible('#bfmts') and await a.is_visible('#brange') == (by in ('runs', 'trophies')), f'{w}px: {by} race')
+        if by == 'trophies': await a.screenshot(path=f'{OUT}/friends_race_{w}.png')
+    await a.click('#bby [data-by=time]')
+    # Ann keeps her scores from Ben: he sees nothing of hers, and is not told
+    await a.click('#frMine'); await a.wait_for_timeout(700); await a.click('#frList [data-see][data-v="0"]'); await a.wait_for_timeout(500)
+    ok(await a.get_attribute('#frList [data-see][data-v="0"]', 'aria-pressed') == 'true', f'{w}px: Ben turned off'); ok(await a.is_visible('.frwarn'), f'{w}px: told about the Everyone board')
+    await a.screenshot(path=f'{OUT}/friends_who_{w}.png')
+    await bpg.click('#bscope button[data-v=all]'); await bpg.wait_for_timeout(600); ok(('Ann' + tag) not in await bpg.text_content('#blist'), f'{w}px: Ann gone from Ben’s Everyone board')
+    await bpg.click('#bscope button[data-v=friends]'); await bpg.wait_for_timeout(600); ok(('Ann' + tag) not in await bpg.text_content('#blist'), f'{w}px: and from his Friends board')
+    await bpg.click('#frMine'); await bpg.wait_for_timeout(700); await bpg.click('#frList [data-one]'); await bpg.wait_for_timeout(500)
+    ok('No scores to show' in await bpg.inner_text('#f1'), f'{w}px: Ben sees no scores, no reason given'); await bpg.click('#f1Back'); await bpg.wait_for_timeout(500); await bpg.click('#frDone')
+    await a.click('[data-ev][data-v="0"]'); await a.wait_for_timeout(500); await a.click('#frDone')
+    await a.click('#bscope button[data-v=all]'); await a.wait_for_timeout(600); ok('is hidden from this board' in await a.text_content('#blist') and ('Ann' + tag) not in await a.evaluate("[...document.querySelectorAll('.brow')].map(e => e.textContent).join()"), f'{w}px: Ann off the Everyone board')
+    await a.click('#frMine', timeout=500) if await a.is_visible('#frMine') else None
+    await a.click('#bscope button[data-v=friends]')
     # wrong and own codes
     await bpg.click('#frAdd'); await bpg.wait_for_timeout(700)
     await bpg.fill('#frIn', 'ZZZZZ2'); await bpg.click('#frGo'); await bpg.wait_for_timeout(500)

@@ -29,15 +29,17 @@ async function open({ ua, hash = '', noSeed } = {}) {
     const nm = i => HARD ? 'Wwwwwwwwwwwwwww' + i % 10 : ['Ben', 'Olivia', 'Emma', 'Noah', 'Ava'][i % 5];
     if (u.pathname.endsWith('/health')) return j({ build: u.searchParams.get('b') || 'x', label: '9.99' });
     if (u.pathname.endsWith('/me')) return j({ player: { id: 'a'.repeat(32), name: NAME, avatar: look, xp: HARD ? 1234567 : 460, level: HARD ? 154 : 2, into: HARD ? 15499 : 260, need: HARD ? 15500 : 300, st: { runs: HARD ? 123456 : 42, streak: HARD ? 1234 : 3, bestStreak: 3, days: 4, pbs: 2 }, ach: HARD ? await page.evaluate(() => Object.fromEntries(ACH.map(a => [a.id, Date.now()]))) : { first_run: Date.now(), runs_10: Date.now() } } });
+    if (u.searchParams.has('by')) return j({ rows: Array.from({ length: HARD ? 50 : 5 }, (_, i) => ({ rank: i + 1, me: i === 2, code: 'ABCDE' + i % 10, name: nm(i), avatar: look, level: HARD ? 154 : i + 1, n: HARD ? 1234567 - i : 9 - i })), mine: null, players: HARD ? 101 : 5 });
+    if (u.pathname.endsWith('/friends/one')) { const x = i => ({ name: nm(i), avatar: look, level: HARD ? 154 : 3 + i, streak: HARD ? 1234 : i, runs: HARD ? 123456 : 42 + i, week: HARD ? 12345 : 7, trophies: HARD ? 43 : 9 - i, bots: HARD ? 14 : i, best: HARD ? { '333': 599999, '363': 599999, '66': 599998, '1101': 599999, cyc: 599999 } : { '333': 4000 + i, cyc: 18000 }, latest: ['scyc_12', 'pb_25', 'all3'] }); return j({ me: x(0), them: x(1) }); }
     if (u.pathname.endsWith('/board')) return j({ rows: Array.from({ length: HARD ? 50 : 5 }, (_, i) => ({ rank: i + 1, me: !HARD && i === 2, name: nm(i), avatar: look, level: HARD ? 154 : i + 1, ms: HARD ? 590000 + i * 7 : 1890 + i * 321 })), mine: { rank: HARD ? 12345 : 3, ms: HARD ? 599999 : 2532 }, players: HARD ? 12345 : 5 });
-    if (u.pathname.includes('/friends')) return j({ code: 'WMQWMW', friends: Array.from({ length: HARD ? 12 : 2 }, (_, i) => ({ name: nm(i), avatar: look, level: HARD ? 154 : 3, code: 'ABCDE' + i % 10 })) });
+    if (u.pathname.includes('/friends')) return j({ code: 'WMQWMW', everyone: true, friends: Array.from({ length: HARD ? 12 : 2 }, (_, i) => ({ name: nm(i), avatar: look, level: HARD ? 154 : 3, code: 'ABCDE' + i % 10, sees: i !== 1 })), asks: Array.from({ length: HARD ? 3 : 1 }, (_, i) => ({ name: nm(i + 2), avatar: look, code: 'BCDEF' + i })), sent: [{ name: nm(4), code: 'CDEFG2' }] });
     return j({ player: null });
   });
   page.on('pageerror', e => pageErrors.push(String(e)));
   await page.goto(U + hash); await page.waitForTimeout(700); return page;
 }
 /* back to a known place from anywhere, then the screen */
-const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardRange = 'week'; S.bot = 0; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
+const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardBy = 'time'; boardRange = 'week'; S.bot = 0; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
 const on = (s, code, f) => async p => { await base(s, f)(p); await p.evaluate(code); await p.waitForTimeout(350); };
 /* a finished run without waiting for it (nothing is saved for later screens) */
 const done = (ms, f, more = '') => on('timer', `(() => { const keep = TIMES.slice(); S.fmt = '${f}'; T.state = 'ready'; setState('ready'); start(); T.t0 = performance.now() - ${ms}; stop(T.t0 + ${ms}); ${more}; TIMES = keep; saveTimes(); clearTimeout(syncTimer); })()`, f);
@@ -71,6 +73,8 @@ let screens = [
   { name: 'Board 333', go: base('board', '333') }, { name: 'Board 66', go: base('board', '66') }, { name: 'Board 1101', go: base('board', '1101') },
   { name: 'Board all time', go: on('board', "boardRange='all'; renderBoard()", '1101') },
   { name: 'Board friends', go: on('board', "boardScope='friends'; renderBoard()", '66') },
+  { name: 'Board friends runs', go: on('board', "boardScope='friends'; boardBy='runs'; renderBoard()") },
+  { name: 'Board friends XP', go: on('board', "boardScope='friends'; boardBy='level'; renderBoard()") },
   { name: 'Trophies', go: base('trophies') },
   ...['333', '66', '1101', 'free'].map(f => ({ name: 'Times ' + f, go: base('times', f) })),
   { name: 'Settings', go: base('settings') },
@@ -87,6 +91,11 @@ if (!EMPTY) screens.push(
   { name: 'Save or move, code shown', go: on('timer', "movePlayer(PLAYERS[0]); document.getElementById('mvCode').click(); PLAYERS[0].backedUp = 0") },
   { name: 'Remove player', go: on('timer', 'removePlayer(PLAYERS[0])') },
   { name: 'Friends', go: on('board', 'friendsSheet()') },
+  { name: 'Friends, who sees me', go: on('board', "friendsSheet('', 'who')") },
+  { name: 'Friends bottom', go: on('board', "friendsSheet().then(() => { document.getElementById('sheetBox').scrollTop = 1e5; })") },
+  { name: 'Compare with a friend', go: on('board', "friendOne('ABCDE1')") },
+  { name: 'Compare bottom', go: on('board', "friendOne('ABCDE1').then(() => { document.getElementById('sheetBox').scrollTop = 1e5; })") },
+  { name: 'Timer with a friend request', go: on('timer', "asksQuiet = ''; setAsks(12, ACTIVE)", '66') },
   { name: 'Friends, sure', go: on('board', "friendsSheet().then(() => document.querySelector('[data-rm]').click())") },
   { name: 'Remove a time', go: on('times', "document.querySelector('#tlist .x').click()", '1101') });
 if (HARD) for (const [n, s, m] of [['timer', 'timer', 'You need to be online to switch players'], ['locked item', 'edit', '🔒 Unlock it: All-rounder (Log a time in 3-3-3, 3-6-3 and Cycle)'], ['email', 'settings', 'If no email opened, write to support@shotpulse.app'], ['add code', 'code', 'You need to be online to add a player'], ['friends', 'friends', 'Too many tries today. Try again tomorrow.']])
