@@ -71,6 +71,13 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .racebar.fin .rl span{color:var(--yellow)}
 .racebar .rt{height:12px;border-radius:6px;background:var(--card2);overflow:hidden;margin-top:4px}
 .racebar .rt i{display:block;height:100%;width:0;border-radius:6px;background:linear-gradient(90deg,var(--pink),var(--yellow))}
+/* the bot stacking, in the space the logo and patterns leave during a race */
+.scene{position:fixed;z-index:5;pointer-events:none}
+.scene[hidden]{display:none}
+.scene>svg{display:block;width:100%;height:100%}
+body.racing .top,body.racing .fmts,body.racing .nudge{visibility:hidden}
+.ttb{display:block;color:var(--yellow);font-size:21px;font-weight:900;line-height:26px}
+.ttb i{font-style:normal;font-size:15px;color:var(--text)}
 #scr-timer.won #status{color:var(--green)}
 #scr-timer.lost #status{color:var(--text)}
 .bot{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px;border-radius:16px;border:2px solid transparent;text-align:left}
@@ -80,8 +87,9 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .bot .bi b{display:block;font-size:17px}
 .bot .bi small{display:block;color:var(--muted);font-size:13px;font-weight:600}
 .bot .bi small.win{color:var(--yellow)}
-.bot .sk{flex:0 0 auto;text-align:center;font-size:18px;font-weight:900}
-.bot .sk small{display:block;font-size:11px;color:var(--muted);font-weight:700}
+.bot .sk{flex:0 0 auto;min-width:66px;text-align:center;font-size:21px;font-weight:900;color:var(--yellow);font-variant-numeric:tabular-nums}
+.bot .sk small{display:block;font-size:12px;color:var(--text);font-weight:800}
+.bot.lk .sk{color:var(--muted)}
 .bot.lk .av{filter:grayscale(1);opacity:.5}
 .bot.boss{background:linear-gradient(100deg,#3a2606,#3a1030)}
 .pads{display:flex;gap:12px;padding:8px 0 calc(10px + var(--safeB))}
@@ -249,7 +257,8 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   .acts{grid-area:acts;margin:4px 0}
   #recent{grid-area:recent;padding-bottom:4px}
   #time{font-size:min(24vh,110px)}
-  #scr-timer.done #time{font-size:min(18vh,80px)}
+  #scr-timer.done #time,body.racing #time{font-size:min(18vh,80px)}
+  .ttb2{display:none}
   #upd{bottom:calc(56px + var(--safeB))}
   #toast{bottom:calc(60px + var(--safeB))}
   .chip{padding:0 12px;font-size:15px}
@@ -263,10 +272,12 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
   #scr-timer{padding-top:6px}
   #time{font-size:min(18vw,64px)}
   .stage{min-height:120px}
+  .ttb2{display:none}
   .pad{min-height:100px;height:min(20dvh,120px);gap:3px}
   .pad svg{height:min(12dvh,72px)}
   .pads{padding-top:6px}
 }
+@media (orientation:portrait) and (max-height:720px){ .ttb2{display:none} }   /* one line under the time when a tip shows too */
 @media (max-width:360px){ .acts{gap:6px} .acts .btn{padding:0 13px} .btn.main{min-width:100px} }
 </style>
 </head>
@@ -354,6 +365,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
     <button data-s="settings"><i>⚙️</i>Settings</button>
   </nav>
 </div>
+<div class="scene" id="scene" hidden></div>
 <div id="cover"></div>
 <div id="upd"><span>A new version is ready</span><button id="updBtn">Update now</button></div>
 <div id="toast"></div>
@@ -470,8 +482,9 @@ function padsChanged() {
   }
 }
 const newRid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);   // made when the run starts: a bot's time comes from it
+const nextRid = () => T.next || (T.next = newRid());   // kept until a run uses it, so the time to beat is known before the start
 function start() {
-  T.t0 = performance.now(); T.last = null; T.rid = newRid(); raceStart(); setState('running');
+  T.t0 = performance.now(); T.last = null; T.rid = nextRid(); T.next = ''; raceStart(); setState('running');
   const tick = () => { if (T.state !== 'running') return; const el = performance.now() - T.t0; showTime(fmtMs(el, 2)); raceTick(el); T.raf = requestAnimationFrame(tick); };
   T.raf = requestAnimationFrame(tick);
 }
@@ -561,11 +574,16 @@ function showPicked(el) {
   const on = el.querySelector('.chip.on');
   if (on && el.clientWidth) { const a = el.getBoundingClientRect(), c = on.getBoundingClientRect(), peek = 28; if (c.left < a.left + peek) el.scrollLeft -= a.left + peek - c.left; else if (c.right > a.right - peek) el.scrollLeft += c.right - a.right + peek; }
 }
+function paintSub() {
+  const el = $('sub'), bot = T.state !== 'done' && curBot(), list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
+  if (raceOf(T.last)) { el.textContent = raceSub(); return; }
+  if (bot) { el.innerHTML = '<span class="ttb"><i>Time to beat</i> ' + fmtMs((T.state === 'running' && T.race || botRace(bot, S.fmt, nextRid())).ms) + '</span><span class="ttb2">' + (b ? 'Your best ' + fmtMs(total(b)) : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups) + '</span>'; return; }
+  el.textContent = list.length ? 'Best\u00a0' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg\u00a0of\u00a05\u00a0' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + '\u00a0run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
+}
 function renderTimerInfo() {
   renderFormats($('fmts'), S.fmt, f => { if (T.state === 'running') return; S.fmt = f; saveS(); reset(); renderTimerInfo(); });
-  const list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
-  $('sub').textContent = list.length ? 'Best\u00a0' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg\u00a0of\u00a05\u00a0' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + '\u00a0run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
-  if (raceOf(T.last)) $('sub').textContent = raceSub();
+  const list = timesFor(S.fmt), b = bestOf(list);
+  paintSub();
   const last = list.slice(list.slice(-5).some(r => r.ms >= 60000) ? -3 : -5).reverse();   // long times: three fit on one line
   $('recent').innerHTML = last.map(r => '<span' + (b && r === b ? ' class="best"' : '') + '>' + (r.dnf ? 'DNF' : fmtMs(total(r), 2) + (r.pen ? '+' : '')) + '</span>').join('');
   if (T.last) { $('penBtn').classList.toggle('on', !!T.last.pen); $('dnfBtn').classList.toggle('on', !!T.last.dnf); }
@@ -730,6 +748,7 @@ $('repBtn').onclick = reportSheet;
 
 </script>
 <script>/*__INCLUDE welcome.js__*/</script>
+<script>/*__INCLUDE botscene.js__*/</script>
 <script>/*__INCLUDE bots.js__*/</script>
 <script>/*__INCLUDE players.js__*/</script>
 </body>

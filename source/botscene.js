@@ -1,0 +1,82 @@
+/* ---------- the bot stacking its cups, drawn live during a race ----------
+   sceneSteps() turns a pattern into a list of moves (one cup at a time, up then down); sceneDraw(p) shows the bot p of the way through (0 to 1). */
+const SC = { w: 360, h: 168, table: 150, cw: 21, ch: 18, plan: {} };
+const SC_COL = ['#ff3d84', '#39e6ff', '#ffd23f'];
+const SC_PHASES = { '333': [[3, 3, 3]], '363': [[3, 6, 3]], '66': [[6, 6]], '1101': [[1, 10, 1]], 'cyc': [[3, 6, 3], [6, 6], [1, 10, 1]] };
+function sceneSteps(f) {
+  if (SC.plan[f]) return SC.plan[f];
+  const layout = groups => {   // where every cup sits nested, and in its pyramid
+    const xs = groups.length === 2 ? [118, 242] : groups[1] === 10 ? [62, 180, 298] : [84, 180, 276], nest = [], up = [], grp = [];
+    groups.forEach((n, g) => {
+      const rows = { 1: 1, 3: 2, 6: 3, 10: 4 }[n], cells = [];
+      for (let r = 0; r < rows; r++) for (let k = 0; k < rows - r; k++) cells.push({ x: xs[g] + (k - (rows - r - 1) / 2) * (SC.cw + 1), y: SC.table - r * SC.ch });
+      for (let i = 0; i < n; i++) { nest.push({ x: xs[g], y: SC.table - i * 5 }); up.push(cells[n - 1 - i]); grp.push(g); }   // the top cup of the pile goes down first
+    });
+    return { nest, up, grp };
+  };
+  const phases = SC_PHASES[f].map(layout), states = [phases[0].nest], moved = [];
+  const add = (s, cup, up) => { states.push(s); moved.push({ cup, up }); };
+  phases.forEach((ph, k) => {
+    if (k) add(ph.nest, -1, true);   // the Cycle: slide the piles across to the next shape
+    for (const up of [true, false]) {
+      const groups = [...new Set(ph.grp)].map(g => ph.grp.map((x, i) => x === g ? i : -1).filter(i => i >= 0));
+      for (const ids of groups) for (const c of up ? ids.slice().reverse() : ids) {
+        const last = states[states.length - 1], to = (up ? ph.up : ph.nest)[c]; if (last[c].x === to.x && last[c].y === to.y) continue;
+        const s = last.slice(); s[c] = to; add(s, c, up);
+      }
+    }
+  });
+  return SC.plan[f] = { states, moved, grp: phases[0].grp };
+}
+const scCup = col => '<path d="M-10.5,0 L-7,-18 L7,-18 L10.5,0 Z" fill="' + col + '" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/><path d="M-9.6,-3.6 H9.6" stroke="' + INK + '" stroke-opacity=".35" stroke-width="1.4"/><path d="M-4.6,-15 L-6,-6" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round"/>';
+function sceneBuild(b, f) {
+  const plan = sceneSteps(f), body = b.robot ? '#7d84a0' : TOPC[b.look.topColor][1], skin = b.robot ? '#d8dbe8' : SKIN[b.look.skin][1];
+  const face = (b.robot ? robotSVG(b.robot, 104) : bustSVG(fixedLook(b.look), 104)).replace('<svg ', '<svg x="128" y="0" ');
+  const arm = s => '<path id="scArm' + s + '" fill="none" stroke="' + INK + '" stroke-width="15" stroke-linecap="round"/><path id="scArn' + s + '" fill="none" stroke="' + body + '" stroke-width="11" stroke-linecap="round"/>';
+  const hand = s => '<circle id="scHand' + s + '" r="7.5" fill="' + skin + '" stroke="' + INK + '" stroke-width="2"/>';
+  $('scene').innerHTML = '<svg viewBox="0 0 ' + SC.w + ' ' + SC.h + '" aria-hidden="true"><g id="scBody"><path d="M140,152 C138,112 148,98 180,98 C212,98 222,112 220,152 Z" fill="' + body + '" stroke="' + INK + '" stroke-width="2.4"/>' + face + '</g>' +
+    '<rect x="8" y="' + SC.table + '" width="344" height="13" rx="6" fill="#2e2668" stroke="#4a3f94" stroke-width="2"/>' + arm('L') + arm('R') +
+    plan.grp.map((g, i) => '<g class="scCup" id="scCup' + i + '">' + scCup(SC_COL[g]) + '</g>').join('') + '<g id="scDrop" visibility="hidden">' + scCup('#ff7a3d') + '</g>' + hand('L') + hand('R') +
+    '<g id="scSay" visibility="hidden"><rect x="238" y="8" width="112" height="32" rx="16" fill="#fff"/><path d="M246,34 L232,46 L258,39 Z" fill="#fff"/><text id="scTxt" x="294" y="30" text-anchor="middle" font-size="17" font-weight="800" fill="#140e35"></text></g></svg>';
+  SC.key = b.id + f; SC.f = f;
+}
+const scMix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+/* p: how far through; drop: 0 to 1 while a dropped cup is being fetched; ended: the bot has finished */
+function sceneDraw(p, drop, ended, el) {
+  if (!$('scBody')) return;
+  const { states, moved, grp } = sceneSteps(SC.f), N = moved.length, s = Math.min(N, p * N), i = Math.min(N - 1, Math.floor(s)), fr = s - i, t = fr * fr * (3 - 2 * fr);
+  const at = c => { const q = scMix(states[i][c], states[i + 1][c], t); if (moved[i].cup === c) q.y -= Math.sin(Math.PI * t) * 9; return q; };
+  for (let c = 0; c < grp.length; c++) { const q = at(c); $('scCup' + c).setAttribute('transform', 'translate(' + q.x.toFixed(1) + ',' + q.y.toFixed(1) + ')'); }
+  /* hands take turns: one carries this cup while the other reaches for the next */
+  const spot = (k, end) => { k = Math.max(0, Math.min(N - 1, k)); const c = moved[k].cup, q = states[k + (end ? 1 : 0)][c < 0 ? 5 : c]; return { x: q.x, y: q.y - 11 }; };
+  const busy = i % 2 ? 'R' : 'L', pos = {};
+  if (ended) { const w = Math.sin((el || 0) / 130) * 5; pos.L = { x: 104 + w, y: 34 - w }; pos.R = { x: 256 + w, y: 34 + w }; }
+  else if (p <= 0) { pos.L = { x: 140, y: SC.table - 2 }; pos.R = { x: 220, y: SC.table - 2 }; }
+  else {
+    const c = moved[i].cup, q = c < 0 ? scMix(spot(i), spot(i, true), t) : at(c); pos[busy] = c < 0 ? q : { x: q.x, y: q.y - 11 };
+    pos[busy === 'L' ? 'R' : 'L'] = i + 1 < N ? scMix(i ? spot(i - 1, true) : { x: 220, y: SC.table - 2 }, spot(i + 1), t) : { x: 220, y: SC.table - 2 };
+    if (pos.L.x > pos.R.x) { const k = pos.L; pos.L = pos.R; pos.R = k; }   // arms never cross
+  }
+  const D = $('scDrop'); D.setAttribute('visibility', drop > 0 ? 'visible' : 'hidden');
+  if (drop > 0) { const x = 215 + 105 * drop, y = SC.table - 60 * Math.abs(Math.cos(drop * Math.PI * 1.5)) * (1 - drop); D.setAttribute('transform', 'translate(' + x.toFixed(1) + ',' + y.toFixed(1) + ') rotate(' + (drop * 460).toFixed(0) + ' 0 -9)'); pos.R = { x: Math.min(x, 318), y: 118 }; }
+  for (const k of ['L', 'R']) {
+    const sh = k === 'L' ? { x: 149, y: 116 } : { x: 211, y: 116 }, h = pos[k], d = 'M' + sh.x + ',' + sh.y + ' Q' + ((sh.x + h.x) / 2 + (k === 'L' ? -14 : 14)).toFixed(1) + ',' + ((sh.y + h.y) / 2 + (ended ? 0 : 10)).toFixed(1) + ' ' + h.x.toFixed(1) + ',' + h.y.toFixed(1);
+    $('scArm' + k).setAttribute('d', d); $('scArn' + k).setAttribute('d', d); $('scHand' + k).setAttribute('cx', h.x.toFixed(1)); $('scHand' + k).setAttribute('cy', h.y.toFixed(1));
+  }
+  $('scBody').setAttribute('transform', 'translate(0,' + (p > 0 && !ended && !drop ? Math.sin(s * Math.PI) * 1.6 : 0).toFixed(1) + ')');
+  const say = drop > 0 ? 'Oops!' : ended ? 'Done!' : ''; $('scSay').setAttribute('visibility', say ? 'visible' : 'hidden'); if (say) $('scTxt').textContent = say;
+}
+const sceneUp = f => { const m = sceneSteps(f).moved; return p => m[Math.min(m.length - 1, Math.floor(p * m.length))].up; };
+/* the drawing fills the space above the words and the time (the logo and patterns are hidden during a race), so nothing else moves */
+function scenePlace() {
+  const el = $('scene'); if (el.hidden) return;
+  const top = parseFloat(getComputedStyle(document.querySelector('.app')).paddingTop) + 6, end = $('status').getBoundingClientRect().top - 4, box = $('status').parentElement.getBoundingClientRect(), h = Math.min(300, end - top);
+  el.style.left = box.left + 'px'; el.style.width = box.width + 'px'; el.style.height = Math.max(0, h) + 'px'; el.style.top = end - h - Math.max(0, (end - top - h) / 3) + 'px';
+}
+addEventListener('resize', scenePlace);
+function sceneShow(b) {
+  const on = !!b; document.body.classList.toggle('racing', on); $('scene').hidden = !on;
+  if (!on) return;
+  if (SC.key !== b.id + S.fmt || !$('scBody')) sceneBuild(b, S.fmt);
+  scenePlace();
+}

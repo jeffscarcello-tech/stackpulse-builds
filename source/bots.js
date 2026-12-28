@@ -28,11 +28,13 @@ function raceStart() { const b = curBot(), x = b && botRace(b, S.fmt, T.rid); T.
 /* how far the bot is, 0 to 1. A dropped cup holds it at half way for a moment. */
 function raceAt(R, el) { const run = R.ms - R.drop, half = run / 2; return el < half ? el / run : el < half + R.drop ? 0.5 : Math.min(1, (el - R.drop) / run); }
 function raceTick(el) {
-  const R = T.race; if (!R || R.fin || !$('raceFill')) return;
+  const R = T.race; if (!R || !$('raceFill')) return;
+  if (R.fin) { sceneDraw(1, 0, true, el); return; }
   $('raceFill').style.width = 100 * raceAt(R, el) + '%';
-  const run = R.ms - R.drop, oops = R.drop && el >= run / 2 && el < run / 2 + R.drop;
-  $('raceNow').textContent = oops ? 'Dropped a cup!' : 'Stacking…';
-  if (el >= R.ms) { R.fin = true; $('raceBar').classList.add('fin'); $('raceNow').textContent = 'Done in ' + fmtMs(R.ms, 2); beep(330, 0.2, 0.2); }
+  const run = R.ms - R.drop, oops = R.drop && el >= run / 2 && el < run / 2 + R.drop, p = raceAt(R, el);
+  $('raceNow').textContent = oops ? 'Dropped a cup!' : sceneUp(S.fmt)(p) ? 'Stacking up' : 'Stacking down';
+  sceneDraw(p, oops ? (el - run / 2) / R.drop : 0, false);
+  if (el >= R.ms) { R.fin = true; $('raceBar').classList.add('fin'); $('raceNow').textContent = 'Done in ' + fmtMs(R.ms); beep(330, 0.2, 0.2); }
 }
 function raceSay() {
   const x = raceOf(T.last); if (!x) return '';
@@ -49,6 +51,9 @@ function paintRace() {
   scr.toggle('race', !!x && !T.last.fast); scr.toggle('won', !!x && x.won); scr.toggle('lost', !!x && !x.won);
   $('raceBtn').hidden = st !== 'idle' || !BOARD_FORMATS.includes(S.fmt);
   $('raceBar').hidden = !live || !['hold', 'ready', 'running'].includes(st);
+  const show = $('raceBar').hidden ? null : st === 'running' ? T.race.bot : b;
+  if (st !== 'done') paintSub();
+  sceneShow(show); if (show && st !== 'running') sceneDraw(0, 0, false);
   if (st === 'idle') $('raceBtn').innerHTML = b ? botFace(b, 32) + '<b>vs ' + esc(b.name) + '</b><small>Change</small>' : '🤖 <b>Race a bot</b>';
   if (st === 'hold' || st === 'ready' || (st === 'running' && T.race && !$('raceFill'))) {
     const w = T.race && st === 'running' ? T.race.bot : b; $('raceBar').classList.remove('fin');
@@ -61,11 +66,11 @@ function botSheet() {
   const f = BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333', now = curBot(), me = myStats();
   const row = b => {
     const open = botOpen(b), n = allWins(b.id), a = b.ach && achById(b.ach), pr = a && a.prog(me.st || {});
-    return '<button class="bot' + (now === b ? ' on' : '') + (open ? '' : ' lk') + (b.id === 14 ? ' boss' : '') + '" data-bot="' + b.id + '">' + botFace(b, 52) + '<span class="bi"><b>' + (open ? '' : '🔒 ') + esc(b.name) + '</b><small>' + esc(b.title) + ' · about ' + (botUsual(b, f) < 60000 ? fmtMs(botUsual(b, f), botUsual(b, f) < 10000 ? 1 : 0) + '\u00a0s' : fmtMs(botUsual(b, f), 0) + '\u00a0min') + '</small>' +
+    return '<button class="bot' + (now === b ? ' on' : '') + (open ? '' : ' lk') + (b.id === 14 ? ' boss' : '') + '" data-bot="' + b.id + '">' + botFace(b, 52) + '<span class="bi"><b>' + (open ? '' : '🔒 ') + esc(b.name) + '</b><small>' + esc(b.title) + ' · skill\u00a0' + Math.round(b.s) + '</small>' +
       (open ? '<small>' + esc(b.blurb) + '</small>' + (n ? '<small class="win">🏆 Beaten ' + n + ' time' + (n === 1 ? '' : 's') + '</small>' : '') : '<small>To unlock: ' + esc(a.desc) + (pr[1] > 1 ? ' (' + pr[0] + '\u00a0of\u00a0' + pr[1] + ')' : '') + '</small>') +
-      '</span><span class="sk">' + Math.round(b.s) + '<small>skill</small></span></button>';
+      '</span><span class="sk"><small>' + (open ? 'Time to beat' : 'Usually') + '</small>' + (open ? fmtMs(botRace(b, f, nextRid()).ms) : fmtMs(botUsual(b, f), 1)) + '</span></button>';
   };
-  openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Finish first to win. Times are for ' + esc(fmtById(f).name) + '.</p>' +
+  openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Beat its ' + esc(fmtById(f).name) + ' time to win. Every race is a little different.</p>' +
     (ACTIVE ? '' : '<p style="color:var(--yellow);font-weight:800;margin-top:8px">Make a player to unlock more bots and keep your wins.</p>') +
     '<div class="sheetbtns" style="margin-bottom:10px"><button class="btn" id="botNone">No bot, just me</button><button class="btn" id="botClose">Close</button></div>' + BOTS.map(row).join(''),
     box => {
