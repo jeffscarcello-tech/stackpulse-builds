@@ -88,10 +88,17 @@ x = await call('player/new', { ip: '5.5.5.5', body: { name: 'Pat', avatar: look 
 for (const [f, a] of [['66', 'dddd'], ['1101', 'eeee']]) {
   x = await call('runs', { key: pat, body: { runs: [run(a + '1', f, 4000, '2026-12-14'), run(a + '2', f, 3500, '2026-12-14'), run(a + '3', f, 900, '2026-12-14')] } });
   assert.deepEqual(x.j.runs.map(r => [r.ok, r.counted, r.pb]), [[true, true, true], [true, true, true], [true, false, false]], f + ' runs accepted, too fast one kept off the board');
+  assert.equal(x.j.earned.filter(id => id === 'fmt_' + f).length, 1, f + ' trophy earned once'); assert.ok(x.j.player.ach['fmt_' + f]);
+  if (f === '66') assert.ok(!x.j.player.ach.fmt_1101, '1-10-1 trophy waits for a 1-10-1 time');
   assert.equal(x.j.player.st.best[f], 3500); assert.equal(x.j.player.st.fmts[f], 3);
   for (const range of ['all', 'week']) { x = await call('board?f=' + f + '&range=' + range, { key: pat }); assert.equal(x.status, 200); assert.deepEqual(x.j.rows.map(r => [r.name, r.ms]), [['Pat', 3500]], f + ' ' + range + ' board'); assert.equal(x.j.mine.rank, 1); }
 }
 assert.equal(x.j.rows.length, 1); x = await call('me', { key: pat }); assert.equal(x.j.player.st.best['333'], undefined); assert.ok(!x.j.player.ach.all3);
+// a 6-6 time from before the trophies existed: earned with the next run, whatever its format
+{ const id = pat.slice(0, 32), row = await db.prepare('SELECT ach, xp FROM players WHERE id = ?1').bind(id).first(), a = JSON.parse(row.ach); delete a.fmt_66;
+  await db.prepare('UPDATE players SET ach = ?2 WHERE id = ?1').bind(id, JSON.stringify(a)).run();
+  x = await call('runs', { key: pat, body: { runs: [run('ffff1', 'free', 4000, '2026-12-14')] } }); assert.deepEqual(x.j.earned, ['fmt_66'], 'older 6-6 time earns the trophy on the next run'); assert.equal(x.j.player.xp, row.xp + 40);
+  x = await call('runs', { key: pat, body: { runs: [run('ffff2', '66', 4000, '2026-12-14')] } }); assert.deepEqual(x.j.earned, [], 'never earned twice'); }
 x = await call('board?f=333&range=all'); assert.ok(!x.j.rows.some(r => r.name === 'Pat'), '3-3-3 board untouched');
 // friends: codes, two-way add, friends-only boards
 x = await call('player/new', { ip: '6.6.6.6', body: { name: 'Zed', avatar: look } }); const zed = x.j.key;
