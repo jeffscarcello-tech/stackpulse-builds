@@ -118,7 +118,26 @@ body.racing .top,body.racing .fmts,body.racing .nudge{visibility:hidden}
 @keyframes dFlip{0%,15%{transform:scale(.8) rotate(0)}50%{transform:translateY(-6%) scale(.8) rotate(180deg)}85%,100%{transform:scale(.8) rotate(360deg)}}
 .cf{position:absolute;top:0;width:9px;height:14px;border-radius:2px;opacity:0;animation:cfFall 1.6s linear infinite}
 @keyframes cfFall{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:0;transform:translateY(190px) rotate(420deg)}}
+.dance.d-disco svg{transform-origin:50% 100%;animation:dDisco .9s ease-in-out infinite}
+.dance.d-moon svg{animation:dMoon 2s ease-in-out infinite}
+@keyframes dDisco{0%,100%{transform:scale(.88) rotate(-10deg)}25%{transform:scale(.88) translateY(-5%)}50%{transform:scale(-.88,.88) rotate(-10deg)}75%{transform:scale(-.88,.88) translateY(-5%)}}
+@keyframes dMoon{0%,100%{transform:translateX(22%) scale(.9) rotate(5deg)}50%{transform:translateX(-22%) scale(.9) rotate(5deg)}}
 @media (prefers-reduced-motion:reduce){.dance svg,.cf{animation:none!important}}
+/* gold and the Store */
+.coin{display:inline-block;width:.95em;height:.95em;border-radius:50%;background:radial-gradient(circle at 38% 34%,#fff3b0 0 18%,#ffcf33 42%);box-shadow:inset 0 0 0 .13em #c98500;vertical-align:-.12em}
+.purse{display:flex;align-items:center;justify-content:center;gap:8px;font-size:26px;font-weight:900;color:var(--yellow);font-variant-numeric:tabular-nums}
+.shop{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px}
+.good{display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px;min-width:0;min-height:132px;padding:8px 4px;border-radius:14px;background:var(--card2);border:2px solid var(--line);font-weight:800;font-size:14px;line-height:1.2;text-align:center}
+.good .pic{display:flex;align-items:center;justify-content:center;height:66px;overflow:hidden}
+.good .pic .dance{height:66px;width:60px}
+.good .cost{color:var(--yellow);font-size:15px;font-variant-numeric:tabular-nums}
+.good.far .cost{color:var(--muted)}
+.good.own{border-color:var(--green)}
+.good.own .cost{color:var(--green)}
+.bigpic{display:flex;align-items:center;justify-content:center;min-height:130px;margin:6px 0 10px}
+.bigpic .dance{height:130px;width:110px}
+.shelfrow{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;border-bottom:8px solid #7a4a1e;border-radius:4px;padding:4px 4px 0}
+.bot .bi small.pay{color:var(--cyan)}
 #scr-timer.won #status{color:var(--green)}
 #scr-timer.lost #status{color:var(--text)}
 .bot{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px;border-radius:16px;border:2px solid transparent;text-align:left}
@@ -393,6 +412,7 @@ textarea{width:100%;border-radius:12px;border:2px solid var(--line);background:v
     <div class="fmts" id="tfmts"></div>
     <div class="stats" id="tstats"></div>
     <h3>All times</h3>
+    <p class="muted" id="thint" style="margin-bottom:8px">Saved one by mistake? Tap 🗑 to delete it.</p>
     <div class="card" id="tlist"></div>
   </section>
 
@@ -574,10 +594,10 @@ function stop(at) {
 }
 function reset() {
   clearTimeout(T.holdTimer); cancelAnimationFrame(T.raf);
-  settleRun(T.last); T.last = null; showTime(fmtMs(0));
+  const f = S.fmt; settleRun(T.last); T.last = null; showTime(fmtMs(0));
   if (typeof syncSoon === 'function') syncSoon();
   $('pb').textContent = '⭐ New personal best!';
-  setState('idle');
+  setState('idle'); if (S.fmt !== f) renderTimerInfo();   // the next challenge is another pattern
   if (bothDown()) padsChanged();
 }
 /* pads: track each finger by pointer id */
@@ -619,7 +639,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) { dow
 $('resetBtn').onclick = reset;
 $('penBtn').onclick = () => { if (!T.last) return; T.last.pen = T.last.pen ? 0 : 2000; T.last.dnf = false; saveTimes(); showLast(); };
 $('dnfBtn').onclick = () => { if (!T.last) return; T.last.dnf = !T.last.dnf; T.last.pen = 0; saveTimes(); showLast(); };
-$('delBtn').onclick = () => { if (!T.last) return; if (T.last.up) { toast('Already sent to the board'); return; } TIMES = TIMES.filter(r => r !== T.last); saveTimes(); T.last = null; toast('Time removed'); reset(); renderTimerInfo(); };
+$('delBtn').onclick = () => { if (!T.last) return; deleteTime(T.last); reset(); renderTimerInfo(); };
 function showLast() {
   const r = T.last;
   showTime(r.dnf ? 'DNF' : fmtMs(total(r)) + (r.pen ? '+' : ''));
@@ -656,23 +676,33 @@ function renderTimerInfo() {
 }
 
 /* ---------- Times screen ---------- */
-let timesFmt = null;
-function renderTimes() {
-  const f = timesFmt || S.fmt;
+let timesFmt = null, ONLINE = { k: '', runs: [] };   // ONLINE: this player's times that are on the server but not on this phone
+async function moreTimes(f) {
+  const p = activeP(), k = p && p.id + f; if (!p || !navigator.onLine) return;
+  try {
+    const j = await api('runs?f=' + f), min = fmtById(f).min; if (activeP() !== p) return;
+    ONLINE = { k, runs: j.runs.map(r => ({ id: r.rid, f, ms: r.ms, at: r.at, pen: r.pen, dnf: !!r.dnf, fast: !r.dnf && !!min && r.ms < min || undefined, p: p.id, up: 1 })) };
+    if ($('scr-times').classList.contains('on') && (timesFmt || S.fmt) === f) renderTimes(true);
+  } catch (e) {}
+}
+function renderTimes(loaded) {
+  const f = timesFmt || S.fmt; if (loaded !== true) moreTimes(f);
   renderFormats($('tfmts'), f, id => { timesFmt = id; renderTimes(); });
-  const list = timesFor(f), b = bestOf(list), a = ao5(list);
+  const here = timesFor(f), gone = new Set(here.map(r => r.id).concat(DELS.map(d => d.rid)));
+  const list = here.concat(ONLINE.k === ACTIVE + f ? ONLINE.runs.filter(r => !gone.has(r.id)) : []).sort((x, y) => x.at - y.at), b = bestOf(list), a = ao5(list);
+  $('thint').hidden = !list.length;
   const today = new Date().toDateString(), tb = bestOf(list.filter(r => new Date(r.at).toDateString() === today));
   $('tstats').innerHTML = [['Best', b ? fmtMs(total(b)) : '—'], ['Avg of 5', a == null ? '—' : fmtMs(a)], ['Today', tb ? fmtMs(total(tb)) : '—']].map(x => '<div class="stat"><b>' + x[1] + '</b><span>' + x[0] + '</span></div>').join('');
   if (!list.length) { $('tlist').innerHTML = '<div class="empty">No ' + esc(fmtById(f).name) + ' times yet.<br>Go to the Timer and stack!</div>'; return; }
-  $('tlist').innerHTML = list.slice().reverse().slice(0, 300).map(r => {
+  $('tlist').innerHTML = list.slice().reverse().filter((r, i) => i < 300 || r === b).map(r => {
     const d = new Date(r.at);
     return '<div class="row"><div class="t">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + '</div><div class="d">' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) +
-      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + (raceWon(r) ? ' <span class="tag">' + (r.vs ? { ghost: '👻', surv: '🛡️', chal: '⚔️' }[r.vs.k] || '🏁' : '🤖') + ' beat ' + esc(raceOf(r).name) + '</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Remove">🗑</button></div>';
+      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + (raceWon(r) ? ' <span class="tag">' + (r.vs ? { ghost: '👻', surv: '🛡️', chal: '⚔️' }[r.vs.k] || '🏁' : '🤖') + ' beat ' + esc(raceOf(r).name) + '</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Delete this time">🗑</button></div>';
   }).join('');
   $('tlist').querySelectorAll('.x').forEach(btn => btn.onclick = () => {
-    const r = TIMES.find(x => x.id === btn.dataset.id); if (!r) return;
-    openSheet('<h2>Remove this time?</h2>' + (r.up ? '<p class="muted">It stays on the leaderboard and in your trophies; this only removes it from this list.</p>' : '') + '<p class="muted">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + ' · ' + esc(fmtById(r.f).name) + ' · ' + new Date(r.at).toLocaleString() + '</p><div class="sheetbtns"><button class="btn" id="shNo">Keep</button><button class="btn main" id="shYes">Remove</button></div>',
-      () => { $('shNo').onclick = closeSheet; $('shYes').onclick = () => { TIMES = TIMES.filter(x => x !== r); if (T.last === r) { settleRun(r); T.last = null; } saveTimes(); closeSheet(); renderTimes(); renderTimerInfo(); toast('Time removed'); }; });
+    const r = list.find(x => x.id === btn.dataset.id); if (!r) return;
+    openSheet('<h2>Delete this time?</h2><p style="font-weight:800">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + ' · ' + esc(fmtById(r.f).name) + ' · ' + new Date(r.at).toLocaleString() + '</p><p class="muted" style="margin-top:8px">' + (r.p ? 'It comes off the leaderboard, and the XP and gold it gave go too. If a trophy came only from this time, you’ll need to earn it again.' : 'It’s gone for good.') + (r.g || r.ch ? ' The game it was part of keeps its result.' : '') + ' You can’t undo this.</p><div class="sheetbtns"><button class="btn" id="shNo">Keep</button><button class="btn main" id="shYes">Delete</button></div>',
+      () => { $('shNo').onclick = closeSheet; $('shYes').onclick = () => { const shown = T.last === r; deleteTime(r); if (shown) reset(); ONLINE.runs = ONLINE.runs.filter(x => x.id !== r.id); closeSheet(); renderTimes(true); renderTimerInfo(); }; });
   });
 }
 
@@ -816,6 +846,7 @@ $('repBtn').onclick = reportSheet;
 <script>/*__INCLUDE welcome.js__*/</script>
 <script>/*__INCLUDE botscene.js__*/</script>
 <script>/*__INCLUDE bots.js__*/
+/*__INCLUDE store.js__*/
 /*__INCLUDE games.js__*/</script>
 <script>/*__INCLUDE players.js__*/</script>
 </body>

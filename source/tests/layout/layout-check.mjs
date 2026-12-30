@@ -12,6 +12,7 @@ export function inPage(o) {
   const out = [], vw = document.documentElement.clientWidth, vh = innerHeight, seen = new Set(), CTL = 'button,a[href],input:not([type=hidden]),select,textarea,summary,[role=button],[role=tab]';
   const add = (kind, what) => { const k = kind + what; if (!seen.has(k)) { seen.add(k); out.push({ kind, what }); } };
   const words = e => (e.getAttribute && e.getAttribute('aria-label') || e.textContent || e.placeholder || e.value || '').trim().replace(/\s+/g, ' ').slice(0, 34);
+  const pinned = e => { for (let x = e; x && x !== document.body; x = x.parentElement) if (x.id && getComputedStyle(x).position === 'sticky') return x; return e; };   // a drawing inside a pinned box is reported as the box
   const nm = e => '"' + words(e) + '" (' + e.tagName.toLowerCase() + (e.id ? '#' + e.id : typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '') + ')';
   /* swiped screens lie side by side: only the one mostly in view counts */
   const away = new Map(), parked = e => { const g = o.pages && e.closest(o.pages); if (!g) return false; if (!away.has(g)) { const b = g.getBoundingClientRect(); away.set(g, Math.min(b.right, vw) - Math.max(b.left, 0) < b.width / 2); } return away.get(g); };
@@ -82,7 +83,7 @@ export function inPage(o) {
   scrollTo(at[0], at[1]); moved.forEach(([x, t, l]) => { x.scrollTop = t; x.scrollLeft = l; });
   const solid = (h, stop) => { for (let x = h; x && x !== stop && !x.contains(stop); x = x.parentElement) { const c = getComputedStyle(x), m = rgb(c.backgroundColor); if (c.backgroundImage !== 'none' || (m && (m.length < 4 || m[3] > .3))) return true; } return false; };
   texts.forEach(({ e, n }) => { const r = document.createRange(); r.selectNodeContents(n); for (const x of r.getClientRects()) { if (x.width < 2 || x.height < 2) continue; const v = seenBox(e, x); if (v.width < 2 || v.height < x.height * .8) continue;
-    for (const [fx, fy] of [[.1, .3], [.5, .3], [.9, .3], [.1, .72], [.5, .72], [.9, .72]]) { const px = v.left + v.width * fx, py = v.top + v.height * fy; if (px < 0 || px >= vw || py < 0 || py >= vh) continue; const h = document.elementFromPoint(px, py); if (!h || h === e || e.contains(h) || h.contains(e) || skip(h) || (fixedOf(h) && getComputedStyle(fixedOf(h)).position === 'fixed' && lay(h) !== lay(e)) || !solid(h, e)) continue; add('words covered', '"' + n.textContent.trim().slice(0, 30) + '" by ' + nm(h)); break; } } });
+    for (const [fx, fy] of [[.1, .3], [.5, .3], [.9, .3], [.1, .72], [.5, .72], [.9, .72]]) { const px = v.left + v.width * fx, py = v.top + v.height * fy; if (px < 0 || px >= vw || py < 0 || py >= vh) continue; const h = document.elementFromPoint(px, py); if (!h || h === e || e.contains(h) || h.contains(e) || skip(h) || (fixedOf(h) && getComputedStyle(fixedOf(h)).position === 'fixed' && lay(h) !== lay(e)) || !solid(h, e)) continue; add('words covered', '"' + n.textContent.trim().slice(0, 30) + '" by ' + nm(pinned(h))); break; } } });
   moved.forEach(([x, t, l]) => { x.scrollTop = t; x.scrollLeft = l; }); scrollTo(at[0], at[1]); st.remove();
   return out;
 }

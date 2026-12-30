@@ -34,7 +34,7 @@ async def run(b, w, h):
     await click('#raceBtn'); await shot('play')
     # a guest: ghost needs a time, only the first cup is open
     await click('#pGhost'); ok('first, then race it' in await txt('#toast'), t + 'ghost asks for a run first')
-    await click('#pCup'); ok(await A.pg.locator('.cupr.lk').count() == 3, t + 'three cups locked'); await click('[data-cup="alpha"]'); ok('Win the Gold Cup first' in await txt('#toast'), t + 'locked cup says why'); await click('#gmBack')
+    await click('#pCup'); ok(await A.pg.locator('.cupr.lk').count() == 5, t + 'three cups locked, and the two from the Store'); await click('[data-cup="alpha"]'); ok('Win the Gold Cup first' in await txt('#toast'), t + 'locked cup says why'); await click('#gmBack')
     await click('#pBoss'); ok(await A.pg.locator('.bot.lk').count() == 5, t + 'bosses locked for a guest'); await shot('boss_list'); await click('#gmBack'); await click('#pClose')
     await A.player('Emma')
     # ghost
@@ -69,13 +69,25 @@ async def run(b, w, h):
     await js("setMode(null); boardBy = 'surv'; boardScope = 'all'; go('board')"); await A.pg.wait_for_timeout(400); ok('2 rounds' in await txt('#blist') and 'Emma' in await txt('#blist'), t + 'on the Survival board'); await shot('board')
     # daily, on a day of each kind
     r = await js("""(() => { const out = []; for (let i = 0; i < 5; i++) { const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), G = dailyFor(day); let d = newDaily(day), n = 0;
-        while (!d.done && n < 20) { const f = G.kind === 'mix' ? BOARD_FORMATS[n] : G.f; d = dailyStep(d, { f, ms: G.t ? G.t - 1 : 9999, pen: 0, dnf: false, ok: true, bot: G.bot || 3, won: true }); n++; } out.push([G.kind, n, G.n, d.done]); } return out; })()""")
+        while (!d.i && n < 20) { const f = G.kind === 'mix' ? BOARD_FORMATS[n] : G.f; d = dailyStep(d, { f, ms: G.t ? G.t - 1 : 9999, pen: 0, dnf: false, ok: true, bot: G.bot || 3, won: true }); n++; } out.push([G.kind, n, G.n, d.i === 1]); } return out; })()""")
     ok(len({x[0] for x in r}) == 5 and all(x[3] and x[1] == x[2] for x in r), t + f'all five kinds can be finished {r}')
-    G = await js("dailyGoal()"); await js("go('timer'); startDaily()"); ok('Daily' in await txt('#raceBtn') or await js("dailyNow().done"), t + 'daily: ' + G['text'])
+    G = await js("dailyFor(dayOf(Date.now()), 0)"); await js("go('timer'); startDaily()"); ok('Daily' in await txt('#raceBtn') or await js("dailyNow().i"), t + 'daily: ' + G['text'])
     for i in range(12):
-        if await js("dailyNow().done"): break
+        if await js("dailyNow().i"): break
         await js("S.fmt = dailyGoal().kind === 'mix' ? BOARD_FORMATS[" + str(i) + " % 5] : dailyGoal().f"); await A.quick('win' if G['kind'] in ('bot', 'wins') else G.get('t', 40000) - 500)
-    p = await A.st(); ok(p['st']['dailies'] == 1 and p['st']['daily']['done'] and 'daily_1' in p['ach'], t + 'daily finished on the server'); await click('#raceBtn'); ok('Done ✓' in await txt('.card.day') and '21' in await txt('#pBot'), t + 'Play shows it done'); await shot('play_done')
+    p = await A.st(); ok(p['st']['dailies'] == 1 and p['st']['daily']['i'] == 1 and 'daily_1' in p['ach'], t + 'daily finished on the server')
+    # the next challenge is there at once: its pattern and goal are set, and it can be finished too
+    G2 = await js("dailyGoal()"); ok(G2['text'] != G['text'] and G2['kind'] != G['kind'], t + 'a new challenge: ' + G2['text']); ok('Challenge 2' in await txt('#raceBtn') and '0 of' in await txt('#raceBtn'), t + 'the button shows it: ' + await txt('#raceBtn')); ok(G2['kind'] == 'mix' or await js("S.fmt") == G2['f'], t + 'its pattern is picked'); await shot('challenge2')
+    await click('#raceBtn'); ok('Challenge 2' in await txt('.card.day') and '1 done today' in await txt('.card.day') and '+40 XP' in await txt('.card.day') and '26' in await txt('#pBot'), t + 'Play shows the new one'); await shot('play_done'); await click('#pDaily')
+    for i in range(12):
+        last = await js("dailyNow().n + 1 >= dailyGoal().n"); k = G2['kind']
+        await js("dailyGoal().kind === 'mix' && (S.fmt = BOARD_FORMATS[" + str(i) + " % 5])")
+        if last: break
+        await A.quick('win' if k in ('bot', 'wins') else G2.get('t', 40000) - 500)
+    await A.pg.keyboard.down('Space'); await A.pg.wait_for_timeout(620); await A.pg.keyboard.up('Space')
+    await js("ms => { const m = ms || T.race.ms - 420; T.t0 = performance.now() - m; stop(T.t0 + m); }", 0 if G2['kind'] in ('bot', 'wins') else G2.get('t', 40000) - 500); await A.pg.wait_for_timeout(80)
+    ok('Challenge done!' in await A.pg.text_content('#status') + await A.pg.text_content('#sub') and await txt('#resetBtn') == 'Next', t + 'finished: ' + await A.pg.text_content('#status') + ' / ' + await A.pg.text_content('#sub')); await shot('challenge_done')
+    await A.pg.evaluate("danceEnd()"); await click('#resetBtn'); ok('Challenge 3' in await txt('#raceBtn'), t + 'on to the third'); p = await A.st(); ok(p['st']['daily']['i'] == 2 and p['st']['dailies'] == 1 and p['st']['dailyAll'] == 2, t + 'server counts it as an extra one'); await js("setMode(null)"); await click('#raceBtn')
     # gear
     await click('#pGear'); await shot('gear'); lv = p['level']; await click('.gr[data-v="neon"]'); ok('opens at level 20' in await txt('#toast'), t + 'locked gear says when')
     await click('.gr[data-v="ocean"]'); await A.pg.wait_for_timeout(300); p = await A.st(); ok(p['st']['gear'].get('cups') == 'ocean', t + f'gear saved (level {lv})'); await js("closeSheet()")
@@ -101,4 +113,4 @@ async def main():
         b = await p.chromium.launch(**({'executable_path': os.environ['CHROME']} if os.environ.get('CHROME') else {}))
         for s in ([tuple(map(int, os.environ['ONLY'].split('x')))] if os.environ.get('ONLY') else [(390, 844), (320, 568), (844, 390), (1280, 800)]): await run(b, *s)
     print('FAILED: ' + '; '.join(fails) if fails else 'games: all passed'); sys.exit(1 if fails else 0)
-asyncio.run(main())
+if __name__ == "__main__": asyncio.run(main())

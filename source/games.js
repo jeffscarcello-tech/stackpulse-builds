@@ -28,20 +28,22 @@ function settleRun(r) {
     if (M.g.over) setMode(M.g.won ? null : fresh(M.g.k, M.g.c, M.g.f)); else saveS();
   } else if (M.k === 'chal' && r.ch === M.id && M.seen !== r.id && !r.fast) {
     M.seen = r.id; M.left--; if (raceWon(r) || M.left < 1) setMode(null); else saveS();
-  } else if (M.k === 'daily' && dailyNow().done) setMode(null);
+  } else if (M.k === 'daily' && dailyNow().i > dailyNow(r).i) dailySet();   // done: on to the next one
 }
 const survBest = f => Math.max((LS.get('stk_surv', {})[ACTIVE] || {})[f] || 0, ((myStats().st || {}).surv || {})[f] || 0);
 
 /* ---- today's challenge: what the server has, plus runs still on this phone ---- */
 function dailyNow(skip) {
-  const day = dayOf(Date.now()), sd = (myStats().st || {}).daily; let d = sd && sd.day === day ? sd : newDaily(day);
+  const day = dayOf(Date.now()), sd = (myStats().st || {}).daily; let d = sd && sd.day === day ? fixDaily(sd) : newDaily(day);
   for (const r of mine()) if (r !== skip && !(ACTIVE && r.up) && dayOf(r.at) === day) d = dailyStep(d, { f: r.f, ms: r.ms + (r.pen || 0), pen: r.pen, dnf: r.dnf, ok: !r.fast && !r.dnf && r.f !== 'free', bot: r.b || 0, won: !!r.b && raceWon(r) });
   return d;
 }
-const dailyGoal = () => dailyFor(dayOf(Date.now()));
-const dailyLeft = d => d.done ? 'Done ✓' : d.n + ' of ' + dailyGoal().n;
+const dailyGoal = d => { d = d || dailyNow(); return dailyFor(d.day, d.i); };
+const dailyLeft = d => d.n + ' of ' + dailyGoal(d).n;
+const dailyWin = i => i ? { xp: XP_MORE, gold: GOLD.more } : { xp: XP_DAILY, gold: GOLD.daily };   // i: how many were done before it
+const dailyNext = () => { const a = T.last && dailyNow(T.last), b = a && dailyNow(); return a && b.i > a.i ? b : null; };   // the run on screen finished one: what comes now
 /* one line when the run on screen moved it on */
-function dailySay() { if (!T.last) return ''; const a = dailyNow(T.last), b = dailyNow(); return b.n === a.n ? '' : b.done ? '📅 Daily challenge done!' : '📅 Daily challenge: ' + dailyLeft(b); }
+function dailySay() { if (!T.last) return ''; const a = dailyNow(T.last), b = dailyNow(); return b.i > a.i ? '📅 ' + (a.i ? 'Challenge' : 'Daily challenge') + ' done!' : b.n === a.n ? '' : '📅 ' + (b.i ? 'Challenge ' + (b.i + 1) : 'Daily challenge') + ': ' + dailyLeft(b); }
 
 /* ---- who is being raced: everything the drawing and the bar need, or null ---- */
 const foeBot = (b, x, more) => Object.assign({}, b, { key: 'b' + b.id, bot: b, ms: x.ms, drop: x.drop, tag: { b: b.id } }, more);
@@ -60,7 +62,7 @@ function curFoe(rid) {
   }
   if (M && M.k === 'ghost') { const ms = bestMs(f); if (ms == null) return null; const x = foeTime('ghost', 'your ghost', ms, { look: myLook(), ghost: true }); x.tag.gh = 1; return x; }
   if (M && M.k === 'chal' && M.f === f) { const x = foeTime('chal', M.n, M.ms, { look: M.look, gear: M.gear, hud: ['TRIES', hearts(M.left, CHAL_TRIES)], small: true }); x.tag.ch = M.id; x.key += M.id + M.left; return x; }
-  if (M && M.k === 'daily') { const G = dailyFor(M.day); if (G.kind === 'bot' && G.f === f) return bot(botById(G.bot)); }
+  if (M && M.k === 'daily') { const G = dailyGoal(); if (G.kind === 'bot' && G.f === f) return bot(botById(G.bot)); }
   const b = (!M || M.k === 'daily') && curBot(); return b ? bot(b) : null;
 }
 /* the button on the timer: [icon, name, small words] or null */
@@ -69,7 +71,7 @@ function modeButton() {
   if (M.g) { const g = M.g; return [g.k === 'cup' ? cupById(g.c).icon : g.k === 'boss' ? '🐲' : '🛡️', gameName(g), g.k === 'cup' ? 'Race ' + (g.w + 1) + ' of 4' : g.k === 'boss' ? 'You ' + g.w + ', boss ' + g.l : 'Round ' + (g.w + 1)]; }
   if (M.k === 'ghost') return ['👻', 'Your ghost', BOARD_FORMATS.includes(f) && bestMs(f) == null ? 'No time yet' : 'Change'];
   if (M.k === 'chal') return ['⚔️', 'vs ' + M.n, triesN(M.left)];
-  if (M.k === 'daily') return ['📅', 'Daily', dailyLeft(dailyNow())];
+  if (M.k === 'daily') { const d = dailyNow(); return ['📅', d.i ? 'Challenge ' + (d.i + 1) : 'Daily', dailyLeft(d)]; }
   return null;
 }
 /* the second line before a race */
@@ -78,7 +80,7 @@ function modeLine() {
   if (M.g) { const g = M.g, b = g.k === 'surv' ? null : curFoe(); return g.k === 'surv' ? 'Survival · your record ' + plural(survBest(g.f), 'round') : gameName(g) + (g.k === 'cup' ? ' · next is ' + (b ? b.name : '') : ' · first to ' + bossNeed(g.c)); }
   if (M.k === 'ghost') return bestMs(S.fmt) == null ? 'Finish a run first, then race it' : 'Your own best time';
   if (M.k === 'chal') return M.n + ' sent you this time';
-  if (M.k === 'daily') return dailyFor(M.day).text;
+  if (M.k === 'daily') return dailyGoal().text;
   return '';
 }
 
@@ -104,6 +106,7 @@ function resetLabel() {
   const M = mode(), r = T.last; if (!M || !r) return 'Reset';
   if (M.g && gameRun(M)) { const g = liveGame(); return r.fast ? 'Go again' : !g.over ? 'Next race' : g.won ? 'Done' : 'Try again'; }
   if (M.k === 'chal' && r.ch === M.id) return r.fast || (!raceWon(r) && M.left > 1) ? 'Try again' : 'Done';
+  if (M.k === 'daily' && dailyNext()) return 'Next';
   return 'Reset';
 }
 
@@ -133,28 +136,33 @@ function pickFmt(f) {
   leaving(() => { reset(); S.fmt = f; const M = mode(); if (M && M.g) setMode(BOARD_FORMATS.includes(f) ? fresh(M.k, M.g.c, f) : null); else if (M && M.k === 'chal') setMode(null); saveS(); reset(); renderTimerInfo(); });
 }
 function startDaily() {
-  const G = dailyGoal(); if (dailyNow().done) { toast('Done for today! A new one comes tomorrow.'); return; }
-  if (G.kind === 'wins' && !botOpen(botById(S.bot) || BOTS[BOTS.length - 1])) S.bot = 1;
-  play({ k: 'daily', day: dayOf(Date.now()) }, G.kind === 'mix' ? null : G.f);
+  if (T.state === 'running') return;
+  leaving(() => { reset(); setMode({ k: 'daily', day: dayOf(Date.now()) }); dailySet(); closeSheet(); setState('idle'); go('timer'); });
+}
+/* the pattern and bot that today's challenge needs now */
+function dailySet() {
+  const G = dailyGoal(); if (G.kind === 'wins' && !botOpen(botById(S.bot) || BOTS[BOTS.length - 1])) S.bot = 1;
+  if (G.f && G.kind !== 'mix') S.fmt = G.f; saveS();
 }
 
 /* ---- the Play sheet ---- */
 const playRow = (id, icon, name, text, more) => '<button class="item" id="' + id + '"><span class="ic">' + icon + '</span><span class="pt"><b>' + name + '</b><small>' + text + '</small>' + (more || '') + '</span></button>';
 function playSheet() {
   if (T.state === 'running') return;
-  const G = dailyGoal(), d = dailyNow(), f = raceFmt(), nm = esc(fmtById(f).name), st = myStats().st || {}, best = bestMs(f), M = mode(), wait = chalCount();
-  openSheet('<h2>Play</h2><div class="card day' + (d.done ? ' ok' : '') + '">' + playRow('pDaily', G.icon, 'Daily challenge', esc(G.text) + (d.done ? '. Done! A new one comes tomorrow.' : ' · +' + XP_DAILY + ' XP'), '<span class="prog"><i style="width:' + Math.round(100 * Math.min(1, d.n / G.n)) + '%"></i></span><small>' + dailyLeft(d) + '</small>') + '</div><div class="card">' +
+  const d = dailyNow(), G = dailyGoal(d), f = raceFmt(), nm = esc(fmtById(f).name), st = myStats().st || {}, best = bestMs(f), M = mode(), wait = chalCount();
+  openSheet('<h2>Play</h2><div class="card day' + (d.i ? ' ok' : '') + '">' + playRow('pDaily', G.icon, d.i ? 'Challenge ' + (d.i + 1) : 'Daily challenge', esc(G.text) + ' · +' + dailyWin(d.i).xp + ' XP, +' + dailyWin(d.i).gold + ' ' + COIN, '<span class="prog"><i style="width:' + Math.round(100 * Math.min(1, d.n / G.n)) + '%"></i></span><small>' + dailyLeft(d) + (d.i ? ' · ✓ ' + d.i + ' done today' : '') + '</small>') + '</div><div class="card">' +
     playRow('pBot', '🤖', 'Race a bot', 'Pick from ' + BOTS.length + ' opponents') +
     playRow('pGhost', '👻', 'Race your ghost', best == null ? 'Finish a ' + nm + ' run first' : 'Beat your own ' + nm + ' best, ' + fmtMs(best)) +
     playRow('pCup', '🏆', 'Tournament cups', 'Beat 4 bots in a row to win a cup') +
     playRow('pBoss', '🐲', 'Boss battles', 'Take all the hearts of a top bot') +
     playRow('pSurv', '🛡️', 'Survival', survBest(f) ? 'Beat the clock. Your record: ' + plural(survBest(f), 'round') : 'Beat the clock. It gets faster every round') +
     playRow('pChal', '⚔️', 'Challenge a friend', wait ? '<b class="hot">' + wait + ' waiting for you</b>' : 'Send your time to a friend to beat') +
-    playRow('pGear', '🎨', 'My cups, table and dance', 'New ones open as you level up') + '</div>' +
+    playRow('pStore', '🛍️', 'Store', 'You have ' + goldNow().toLocaleString() + ' ' + COIN + ' to spend') +
+    playRow('pGear', '🎨', 'My cups, table and dance', 'From levels and the Store') + '</div>' +
     '<div class="sheetbtns">' + (M || curBot() ? '<button class="btn" id="pNone">Just me, no race</button>' : '') + '<button class="btn" id="pClose">Close</button></div>',
     box => {
       box.scrollTop = 0;
-      $('pDaily').onclick = startDaily; $('pBot').onclick = botSheet; $('pCup').onclick = cupSheet; $('pBoss').onclick = bossSheet; $('pSurv').onclick = survSheet; $('pChal').onclick = chalSheet; $('pGear').onclick = gearSheet; $('pClose').onclick = closeSheet;
+      $('pDaily').onclick = startDaily; $('pBot').onclick = botSheet; $('pCup').onclick = cupSheet; $('pBoss').onclick = bossSheet; $('pSurv').onclick = survSheet; $('pChal').onclick = chalSheet; $('pGear').onclick = gearSheet; $('pStore').onclick = () => storeSheet(); $('pClose').onclick = closeSheet;
       $('pGhost').onclick = () => { if (best == null) toast('Finish a ' + fmtById(f).name + ' run first, then race it'); else play({ k: 'ghost' }, f); };
       if ($('pNone')) $('pNone').onclick = () => { leaving(() => { S.bot = 0; play(null); }); };
     });
@@ -166,8 +174,8 @@ function cupSheet() {
   const st = myStats().st || {};
   openSheet('<h2>Tournament cups</h2><p class="muted">Beat 4 bots in a row, each one faster. One loss and you’re out. ' + inFmt() + '</p>' + CUPS.map(c => {
     const open = cupOpen(c, st), n = (st.cups || {})[c.id] || 0;
-    return '<button class="bot cupr' + (open ? '' : ' lk') + '" data-cup="' + c.id + '"><span class="big">' + c.icon + '</span><span class="bi"><b>' + (open ? '' : '🔒 ') + c.name + '</b><small>' + (open ? n ? '🏆 Won ' + plural(n, 'time') : 'Not won yet' : 'Win the ' + cupById(c.needs).name + ' first') + '</small><span class="faces">' + c.bots.map(i => botFace(botById(i), 34)).join('') + '</span></span></button>';
-  }).join('') + backBtn, box => { opened(box); box.querySelectorAll('[data-cup]').forEach(b => b.onclick = () => { const c = cupById(b.dataset.cup); if (!cupOpen(c, st)) { toast('🔒 ' + (ACTIVE ? '' : 'Make a player, then: ') + 'Win the ' + cupById(c.needs).name + ' first'); return; } startGame('cup', c.id); }); });
+    return '<button class="bot cupr' + (open ? '' : ' lk') + '" data-cup="' + c.id + '"><span class="big">' + c.icon + '</span><span class="bi"><b>' + (open ? '' : '🔒 ') + c.name + '</b><small>' + (open ? n ? '🏆 Won ' + plural(n, 'time') : 'Not won yet' : c.shop ? 'In the Store for ' + shopById(c.shop).cost + ' ' + COIN : 'Win the ' + cupById(c.needs).name + ' first') + ' · win +' + c.gold + ' ' + COIN + '</small><span class="faces">' + c.bots.map(i => botFace(botById(i), 34)).join('') + '</span></span></button>';
+  }).join('') + backBtn, box => { opened(box); box.querySelectorAll('[data-cup]').forEach(b => b.onclick = () => { const c = cupById(b.dataset.cup); if (!cupOpen(c, st) && c.shop) { itemSheet(c.shop, cupSheet); return; } if (!cupOpen(c, st)) { toast('🔒 ' + (ACTIVE ? '' : 'Make a player, then: ') + 'Win the ' + cupById(c.needs).name + ' first'); return; } startGame('cup', c.id); }); });
 }
 function bossSheet() {
   const st = myStats().st || {};
@@ -241,12 +249,13 @@ function gearPreview(g) {
 function gearSheet() {
   const p = activeP(), lv = myLevel(), g = Object.assign({ cups: 'classic', table: 'night', dance: 'cheer' }, myGear());
   openSheet('<h2>My cups, table and dance</h2><p class="muted">You see them in every race, and friends see them in your challenges. You’re level ' + lv + '.</p><div class="ed-prev gearp" id="grPrev"></div>' +
-    Object.keys(GEAR).map(k => '<div class="ed-row"><b>' + GEAR_NAMES[k] + '</b><div class="opts wrap">' + GEAR[k].map(x => '<button class="opt gr' + (x.lv > lv ? ' lk' : '') + '" data-k="' + k + '" data-v="' + x.id + '">' + (k === 'cups' ? '<span class="gc">' + x.c.map(cupIcon).join('') + '</span>' : k === 'table' ? '<span class="gt" style="background:' + x.c[0] + ';border-color:' + x.c[1] + '"></span>' : '') + x.name + '<small>' + (x.lv > lv ? 'Level ' + x.lv : '&nbsp;') + '</small></button>').join('') + '</div></div>').join('') + backBtn,
+    Object.keys(GEAR).map(k => '<div class="ed-row"><b>' + GEAR_NAMES[k] + '</b><div class="opts wrap">' + GEAR[k].map(x => '<button class="opt gr' + (gearOpen(x, lv, myOwn()) ? '' : ' lk') + '" data-k="' + k + '" data-v="' + x.id + '">' + (k === 'cups' ? '<span class="gc">' + x.c.map(cupIcon).join('') + '</span>' : k === 'table' ? '<span class="gt" style="background:' + x.c[0] + ';border-color:' + x.c[1] + '"></span>' : '') + x.name + '<small>' + (gearOpen(x, lv, myOwn()) ? '&nbsp;' : x.shop ? shopById(x.shop).cost + ' ' + COIN : 'Level ' + x.lv) + '</small></button>').join('') + '</div></div>').join('') + backBtn,
     box => {
       opened(box);
       const paint = () => { $('grPrev').innerHTML = gearPreview(g); box.querySelectorAll('.gr').forEach(b => b.classList.toggle('on', g[b.dataset.k] === b.dataset.v)); };
       box.querySelectorAll('.gr').forEach(b => b.onclick = async () => {
         const k = b.dataset.k, it = gearItem(k, b.dataset.v), old = g[k];
+        if (it.shop && !myOwn()[it.shop]) { itemSheet(it.shop, gearSheet); return; }
         if (it.lv > lv) { toast('🔒 ' + (p ? '' : 'Make a player, then: ') + it.name + ' opens at level ' + it.lv); return; }
         if (!p) { toast('Make a player to change these'); return; }
         g[k] = it.id; paint();

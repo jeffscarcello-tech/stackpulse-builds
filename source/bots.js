@@ -9,7 +9,8 @@ function robotSVG(col, px) {
 }
 const botFace = (b, px) => b.robot ? '<span class="av" style="width:' + px + 'px;height:' + px + 'px">' + robotSVG(b.robot, px) + '</span>' : avatarHtml(b.look, px);
 const myStats = () => { const p = activeP(); return p && meCache(p.id) || { st: {}, ach: {} }; };
-const botOpen = b => botUnlocked(b, myStats().ach || {});
+const myOwn = () => (myStats().st || {}).own || {};
+const botOpen = b => botUnlocked(b, myStats().ach || {}, myOwn());
 /* the bot being raced now: none on Practice, and none if this player hasn't unlocked the one picked earlier */
 function curBot() { const b = botById(S.bot); return b && BOARD_FORMATS.includes(S.fmt) && botOpen(b) ? b : null; }
 
@@ -91,11 +92,11 @@ function botSheet() {
   const f = BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333', now = mode() ? null : curBot(), me = myStats();
   const row = b => {
     const open = botOpen(b), n = allWins(b.id), a = b.ach && achById(b.ach), pr = a && a.prog(me.st || {});
-    return '<button class="bot' + (now === b ? ' on' : '') + (open ? '' : ' lk') + (b.id === 14 ? ' boss' : '') + '" data-bot="' + b.id + '">' + botFace(b, 52) + '<span class="bi"><b>' + (open ? '' : '🔒 ') + esc(b.name) + '</b><small>' + esc(b.title) + ' · skill\u00a0' + Math.round(b.s) + '</small>' +
-      (open ? '<small>' + esc(b.blurb) + '</small>' + (n ? '<small class="win">🏆 Beaten ' + n + ' time' + (n === 1 ? '' : 's') + '</small>' : '') : '<small>To unlock: ' + esc(a.desc) + (pr[1] > 1 ? ' (' + pr[0] + '\u00a0of\u00a0' + pr[1] + ')' : '') + '</small>') +
+    return '<button class="bot' + (now === b ? ' on' : '') + (open ? '' : ' lk') + (b.id === 14 ? ' boss' : '') + '" data-bot="' + b.id + '">' + botFace(b, 52) + '<span class="bi"><b>' + (open ? '' : '🔒 ') + esc(b.name) + '</b><small>' + esc(b.title) + ' · skill\u00a0' + botLevel(b) + '</small>' +
+      '<small class="pay">' + (n ? 'Win' : 'First win') + ' +' + botXp(b, !n) + '\u00a0XP, +' + botGold(b, !n) + '\u00a0' + COIN + '</small>' + (open ? '<small>' + esc(b.blurb) + '</small>' + (n ? '<small class="win">🏆 Beaten ' + n + ' time' + (n === 1 ? '' : 's') + '</small>' : '') : b.shop ? '<small>In the Store for ' + shopById(b.shop).cost + ' ' + COIN + '</small>' : '<small>To unlock: ' + esc(a.desc) + (pr[1] > 1 ? ' (' + pr[0] + '\u00a0of\u00a0' + pr[1] + ')' : '') + '</small>') +
       '</span><span class="sk"><small>' + (open ? 'Time to beat' : 'Usually') + '</small>' + (open ? fmtMs(botRace(b, f, nextRid(b, f, true)).ms) : fmtMs(botUsual(b, f), 1)) + '</span></button>';
   };
-  openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Beat its ' + esc(fmtById(f).name) + ' time to win. Its time changes every race.</p>' +
+  openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Beat its ' + esc(fmtById(f).name) + ' time to win. Its time changes every race. Harder bots give more XP and gold.</p>' +
     (ACTIVE ? '' : '<p style="color:var(--yellow);font-weight:800;margin-top:8px">Make a player to unlock more bots and keep your wins.</p>') +
     '<div class="sheetbtns" style="margin-bottom:10px"><button class="btn" id="botNone">No bot, just me</button><button class="btn" id="botClose">‹ Play</button></div>' + BOTS.map(row).join(''),
     box => {
@@ -104,6 +105,7 @@ function botSheet() {
       box.scrollTop = 0;
       box.querySelectorAll('[data-bot]').forEach(el => el.onclick = () => {
         const b = botById(+el.dataset.bot);
+        if (!botOpen(b) && b.shop) { itemSheet(b.shop, botSheet); return; }
         if (!botOpen(b)) { const a = achById(b.ach); toast('🔒 ' + (ACTIVE ? '' : 'Make a player, then: ') + a.desc); return; }
         pickBot(b.id);
       });

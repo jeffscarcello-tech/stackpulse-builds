@@ -154,11 +154,12 @@ x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0, 're
 await call('friends/add', { key: max, body: { code: emmaCode } }); x = await call('friends', { key: max }); assert.equal(x.j.friends.length, 0);
 x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true } }); assert.equal(x.j.friends[0].sees, false); x = await call('friends/add', { key: max, body: { code: emmaCode } }); assert.equal(x.j.already, true);
 // ---------- bots ----------
-{ const { BOTS, BOT_TIMES, BOARD_FORMATS, FORMATS, botRace, botUsual, botXp, botById, lookLockedBy } = await import('../workers/meta.js');
-  const NAMES = ['Sleepy Sam', 'Wobbly Wes', 'Casual Cleo', 'Quick Quinn', 'Pyramid Pete', 'Turbo Tess', 'Speedy Skye', 'Cycle Cy', 'Blitz', 'Titan Tia', 'ZAP-9000', 'Overlord Orion', 'NOVA', 'Alpha Rizzler', 'Steady Eddie', 'Rocket Rosa', 'Racer Ray', 'Close-Call Cam', 'Iron Ivy', 'Comet Kai', 'Shadow Shay'];
+{ const { BOTS, BOT_TIMES, BOARD_FORMATS, FORMATS, botRace, botUsual, botXp, botGold, botById, MAIN_BOTS, SHOP, lookLockedBy } = await import('../workers/meta.js');
+  const NAMES = ['Sleepy Sam', 'Wobbly Wes', 'Casual Cleo', 'Quick Quinn', 'Pyramid Pete', 'Turbo Tess', 'Speedy Skye', 'Cycle Cy', 'Blitz', 'Titan Tia', 'ZAP-9000', 'Overlord Orion', 'NOVA', 'Alpha Rizzler', 'Steady Eddie', 'Rocket Rosa', 'Racer Ray', 'Close-Call Cam', 'Iron Ivy', 'Comet Kai', 'Shadow Shay', 'Penny Saver', 'Captain Cupbeard', 'Wizard Wren', 'Midas Max', 'GLITCH'];
   assert.deepEqual(NAMES.map((_, i) => botById(i + 1).name), NAMES, 'bot ids never move'); assert.equal(BOTS.length, NAMES.length); assert.ok(BOTS.every((b, i) => !i || b.s > BOTS[i - 1].s), 'easiest first'); const LAST = BOTS.length - 1; assert.equal(BOTS[LAST].id, 14);
-  assert.ok(ACH.find(a => a.id === 'alpha_ready').desc.includes(' ' + LAST + ' ')); assert.equal(new Set(BOTS.filter(b => b.ach).map(b => b.ach)).size, LAST - 2, 'each locked bot has its own trophy');
-  assert.ok(BOTS.every(b => !b.ach || ACH.some(a => a.id === b.ach)), 'every locked bot has a real trophy'); assert.equal(BOTS.filter(b => !b.ach).length, 3);
+  assert.ok(ACH.find(a => a.id === 'alpha_ready').desc.includes(' ' + (MAIN_BOTS.length - 1) + ' ')); assert.equal(new Set(BOTS.filter(b => b.ach).map(b => b.ach)).size, MAIN_BOTS.length - 3, 'each locked bot has its own trophy');
+  assert.ok(BOTS.every(b => !b.ach || ACH.some(a => a.id === b.ach)), 'every locked bot has a real trophy'); assert.equal(MAIN_BOTS.filter(b => !b.ach).length, 3); assert.ok(BOTS.every(b => !b.shop || !b.ach && SHOP.find(s => s.id === b.shop).bot === b.id), 'Store bots are in the Store');
+  for (const b of BOTS) { assert.equal(botXp(b), 10 * Math.round(b.s), 'XP goes up in step with skill'); assert.equal(botXp(b, true), 2 * botXp(b)); assert.equal(botGold(b), Math.round(b.s)); } assert.equal(botXp(botById(14)), 10 * botXp(botById(1)));
   for (const f of BOARD_FORMATS) {
     const min = FORMATS.find(x => x.id === f).min, avg = BOTS.map(b => { let s = 0; for (let i = 0; i < 4000; i++) { const x = botRace(b, f, 'r' + i); assert.ok(Number.isInteger(x.ms) && x.ms > min * 1.2, b.name + ' ' + f + ' ' + x.ms); assert.deepEqual(x, botRace(b, f, 'r' + i)); s += x.ms; } return s / 4000; });
     BOTS.forEach((b, i) => assert.ok(Math.abs(avg[i] / botUsual(b, f) - 1) < 0.12, b.name + ' runs near the time shown'));
@@ -172,7 +173,8 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
   const race = async (b, f, id, ms, extra) => (await call('runs', { key: rk, body: { runs: [run(id, f, ms, '2026-12-14', Object.assign({ b }, extra || {}))] } })).j;
   let id = rid(), j = await race(14, '333', id, 1100); assert.equal(j.runs[0].race, undefined, 'a win against a locked bot does not count'); assert.equal(j.player.st.raceWins, 0); assert.equal(j.runs[0].counted, true, 'the run itself still counts');
   id = rid(); let bt = botRace(botById(1), '333', id).ms; j = await race(1, '333', id, bt + 1); assert.deepEqual(j.runs[0].race, { b: 1, won: false, first: false });
-  id = rid(); bt = botRace(botById(1), '333', id).ms; const x0 = j.player.xp; j = await race(1, '333', id, bt); assert.deepEqual(j.runs[0].race, { b: 1, won: true, first: true }, 'a tie is a win'); assert.ok(j.earned.includes('bot_1')); assert.equal(j.player.xp - x0, 15 + botXp(botById(1)) + 25);
+  id = rid(); bt = botRace(botById(1), '333', id).ms; const x0 = j.player.xp; j = await race(1, '333', id, bt); assert.deepEqual(j.runs[0].race, { b: 1, won: true, first: true }, 'a tie is a win'); assert.ok(j.earned.includes('bot_1')); assert.equal(j.player.xp - x0, 15 + botXp(botById(1), true) + 25);
+  { const i = rid(), a = j.player, b = (await race(1, '333', i, botRace(botById(1), '333', i).ms - 1)).player; assert.equal(b.xp - a.xp, 15 + botXp(botById(1)) + (b.st.pbs - a.st.pbs) * 25, 'a repeat win pays by skill'); }
   id = rid(); bt = botRace(botById(1), '333', id).ms; j = await race(1, '333', id, bt - 1000, { pen: 2000 }); assert.equal(j.runs[0].race.won, false, '+2 counts'); assert.equal(j.player.st.raceRow, 0);
   j = await race(1, '333', rid(), 5000, { dnf: true }); assert.equal(j.runs[0].race.won, false, 'DNF loses');
   j = await race(1, '333', rid(), 500); assert.equal(j.runs[0].race, undefined, 'too fast is not a race');
@@ -188,8 +190,8 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
     for (let i = 0; i < 4; i++) await by(5000, '333'); assert.ok(!me.ach.race_row10); await by(5000, '333'); assert.ok(me.ach.race_row10, '10 in a row');
     while (!me.ach.race_close3) await by(100, '66'); assert.equal(me.st.close, 3); while (me.st.raceWins < 25) { assert.ok(!me.ach.race_25); await by(5000, 'cyc'); } assert.ok(me.ach.race_25);
     let k = 0; while (!me.ach.runs_100) me = (await call('runs', { key: rk, body: { runs: [run('many' + (++k), '333', 2500, '2026-12-17')] } })).j.player; assert.equal(me.st.runs, 100); }
-  for (let g = 0; g < 20 && order.length < BOTS.length; g++) for (const b of BOTS) if (!order.includes(b.id) && (!b.ach || me.ach[b.ach])) { me = (await race(b.id, 'cyc', rid(), 4100)).player; assert.ok(me.st.bots[b.id], b.name + ' beaten'); order.push(b.id); }
-  assert.equal(order.length, BOTS.length, 'all bots reachable'); assert.equal(order[LAST], 14, 'Alpha comes last'); assert.ok(me.ach.beat_alpha && me.ach.alpha_ready && me.ach.race_row5);
+  for (let g = 0; g < 20 && order.length < MAIN_BOTS.length; g++) for (const b of MAIN_BOTS) if (!order.includes(b.id) && (!b.ach || me.ach[b.ach])) { me = (await race(b.id, 'cyc', rid(), 4100)).player; assert.ok(me.st.bots[b.id], b.name + ' beaten'); order.push(b.id); }
+  assert.equal(order.length, MAIN_BOTS.length, 'all bots reachable without the Store'); assert.equal(order.at(-1), 14, 'Alpha comes last'); assert.ok(me.ach.beat_alpha && me.ach.alpha_ready && me.ach.race_row5);
   x = await call('player/update', { key: rk, body: { avatar: Object.assign({}, look, { acc: 'crown' }) } }); assert.equal(x.status, 200, 'crown unlocked');
   x = await call('player/update', { key: emma, body: { avatar: Object.assign({}, look, { acc: 'crown' }) } }); assert.equal(x.status, 403, 'crown locked for others');
   // Turbo Tess: 5 race wins in a row, and the old 3-day streak still opens her
@@ -252,10 +254,15 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
   await call('chals/seen', { key: gk, body: {} }); assert.deepEqual((await call('me', { key: gk })).j.results, []);
   await call('friends/remove', { key: lk, body: { code: gc } }); assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM chals').first()).n, 0, 'gone when they stop being friends');
   // daily: every kind can be done; the server counts it once, whatever the clock says
-  for (let i = 0; i < 60; i++) { const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), G = dailyFor(day); assert.deepEqual(G, dailyFor(day)); assert.ok(BOARD_FORMATS.includes(G.f) && G.n > 0 && G.text.length < 60); if (G.t) assert.ok(G.t > 6000, 'a beginner can do it: ' + G.text); if (G.bot) assert.ok(botById(G.bot).s <= 6.5); }
+  for (let i = 0; i < 60; i++) { const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), all = Array.from({ length: 12 }, (_, k) => dailyFor(day, k)); assert.deepEqual(all[0], dailyFor(day), 'the first one is the daily challenge'); for (let k = 0; k < 12; k++) { const G = all[k]; assert.deepEqual(G, dailyFor(day, k)); assert.ok(!k || G.kind !== all[k - 1].kind, 'the next one is a different kind'); assert.ok(BOARD_FORMATS.includes(G.f) && G.n > 0 && G.text.length < 60); if (G.t) assert.ok(G.t > 6000, 'a beginner can do it: ' + G.text); if (G.bot) assert.ok(botById(G.bot).s <= 6.5); } }
   assert.equal(new Set(Array.from({ length: 5 }, (_, i) => dailyFor('2027-03-0' + (i + 1)).kind)).size, 5);
-  { const day = new Date().toISOString().slice(0, 10), G = dailyFor(day), dk = await mk('Daisy', '8.8.9.3'), go = async (i, d) => { const r = rid(), bot = G.bot || 1, f = G.kind === 'mix' ? BOARD_FORMATS[i % 5] : G.f; return send(dk, f, G.t ? G.t - 1 : botRace(botById(bot), f, r).ms, { b: bot }, d, r); };
-    let p, done = 0; for (let i = 0; i < G.n; i++) { p = await go(i, day); if (p.runs[0].daily) done++; assert.equal(p.player.st.daily.n, i + 1, G.text); } assert.equal(done, 1); assert.equal(p.player.st.dailies, 1); assert.ok(p.earned.includes('daily_1')); p = await go(9, day); assert.equal(p.runs[0].daily, undefined); assert.equal(p.player.st.dailies, 1, 'once a day');
+  { const day = new Date().toISOString().slice(0, 10), dk = await mk('Daisy', '8.8.9.3'); let G = dailyFor(day); const go = async (i, d) => { const r = rid(), bot = G.bot || 1, f = G.kind === 'mix' ? BOARD_FORMATS[i % 5] : G.f; return send(dk, f, G.t ? G.t - 1 : botRace(botById(bot), f, r).ms, { b: bot }, d, r); };
+    let p, done = 0; for (let i = 0; i < G.n; i++) { p = await go(i, day); if (p.runs[0].daily) done++; assert.deepEqual([p.player.st.daily.i, p.player.st.daily.n], i + 1 < G.n ? [0, i + 1] : [1, 0], G.text); } assert.equal(done, 1); assert.equal(p.player.st.dailies, 1); assert.ok(p.earned.includes('daily_1')); assert.deepEqual(p.runs[0].daily, { more: false, xp: M.XP_DAILY, gold: M.GOLD.daily });
+    // the next one is there at once, and the one after that; only the first counts as the daily one
+    for (let k = 1; k < 4; k++) { G = dailyFor(day, k); let d; for (let i = 0; i < 12 && !d; i++) { p = await go(i, day); d = p.runs[0].daily; } assert.deepEqual(d, { more: true, xp: M.XP_MORE, gold: M.GOLD.more }, G.text); assert.deepEqual([p.player.st.daily.i, p.player.st.dailies, p.player.st.dailyAll, p.player.st.spree], [k + 1, 1, k + 1, k + 1]); }
+    // someone who had finished today's one before v0.18 gets the next one too, and keeps their count
+    await db.prepare("UPDATE players SET st = json_remove(json_set(st, '$.dailies', 6, '$.daily', json(?2)), '$.dailyAll', '$.spree') WHERE id = ?1").bind(dk.slice(0, 32), JSON.stringify({ day, n: 3, parts: [], done: true })).run();
+    G = dailyFor(day, 1); { let d; for (let i = 0; i < 12 && !d; i++) { p = await go(i, day); d = p.runs[0].daily; } assert.equal(d.more, true); assert.deepEqual([p.player.st.daily.i, p.player.st.dailies, p.player.st.dailyAll], [2, 6, 7]); }
     p = await go(0, '2027-12-25'); assert.equal(p.player.st.daily.day, day, 'a day far ahead does not count'); p = await go(0, '2026-01-01'); assert.equal(p.player.st.daily.day, day); }
   // ghost: counts when a run beats their own best
   await send(lk, '1101', 9000, { gh: 1 }); assert.equal((await me(lk)).st.ghosts, 0, 'nothing to beat yet'); await send(lk, '1101', 9000, { gh: 1 }); assert.equal((await me(lk)).st.ghosts, 0); j = await send(lk, '1101', 8999, { gh: 1 }); assert.equal(j.player.st.ghosts, 1); assert.ok(j.earned.includes('ghost_1'));
@@ -265,6 +272,55 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
   for (const k of Object.keys(GEAR)) { assert.equal(GEAR[k][0].lv, 1); assert.equal(new Set(GEAR[k].map(x => x.id)).size, GEAR[k].length); }
   // a player saved before games existed
   await db.prepare("UPDATE players SET st = json_remove(st, '$.game', '$.cups', '$.boss', '$.surv', '$.daily', '$.dailies', '$.ghosts', '$.chals', '$.gear') WHERE id = ?1").bind(nk.slice(0, 32)).run(); j = await playGame(nk, 'cup', 'bronze', '333', 'WWWW'); assert.equal(j.player.st.cups.bronze, 1, 'older player can play');
+}
+// ---------- gold, the Store and deleting a saved time ----------
+{
+  const M = await import('../workers/meta.js'), { SHOP, GEAR, CUPS, GOLD, botById, botRace, botXp, botGold, achGold, levelFor, cupOpen } = M;
+  let n = 0; const rid = () => 'gold' + (++n), mk = async (name, ip) => (await call('player/new', { ip, body: { name, avatar: look } })).j.key, me = async k => (await call('me', { key: k })).j.player;
+  const send = async (k, f, ms, day, extra, r) => (await call('runs', { key: k, body: { runs: [run(r || rid(), f, ms, day, extra)] } })).j, buy = (k, id) => call('store/buy', { key: k, body: { id } }), del = (k, r) => call('runs/delete', { key: k, body: { rid: r } });
+  const give = (k, g) => db.prepare("UPDATE players SET st = json_set(st, '$.gold', ?2) WHERE id = ?1").bind(k.slice(0, 32), g).run();
+  // the list: ids once each, every item points to something real that points back
+  assert.equal(new Set(SHOP.map(s => s.id)).size, SHOP.length);
+  for (const s of SHOP) { assert.ok(Number.isInteger(s.cost) && s.cost > 0 && s.name.length < 20, s.id); if (s.kind === 'bot') assert.equal(botById(s.bot).shop, s.id); if (s.kind === 'cup') assert.equal(CUPS.find(c => c.id === s.cup).shop, s.id); if (s.kind === 'gear') assert.equal(GEAR[s.gear].find(g => g.id === s.value).shop, s.id); if (s.kind === 'look') assert.ok(!UNLOCKS.some(u => u.key === s.key && u.value === s.value)); }
+  assert.deepEqual([...Object.values(GEAR).flat(), ...CUPS, ...M.BOTS].filter(q => q.shop).map(q => q.shop).sort(), SHOP.filter(s => ['gear', 'cup', 'bot'].includes(s.kind)).map(s => s.id).sort());
+  // earning: first run of a day, trophies, and levels once each
+  const g = await mk('Goldie', '8.8.7.1'); assert.equal((await me(g)).gold, 0);
+  let j = await send(g, '333', 9000, '2026-12-14'), lvl = j.player.level - 1; assert.equal(j.player.gold, GOLD.day + j.earned.reduce((s, id) => s + achGold(ACH.find(a => a.id === id)), 0) + GOLD.level * lvl); assert.equal(j.levelGold, GOLD.level * lvl);
+  { let r = rid(), a = j.player; j = await send(g, '333', botRace(botById(3), '333', r).ms, '2026-12-14', { b: 3 }, r); assert.ok(j.runs[0].race.first); const extra = j.earned.reduce((s, id) => s + achGold(ACH.find(q => q.id === id)), 0) + j.levelGold + (j.player.st.pbs - a.st.pbs) * GOLD.pb; assert.equal(j.player.gold - a.gold, botGold(botById(3), true) + extra); }
+  // buying: signed in, real item, enough gold, once only, and never twice for one lot of gold
+  assert.equal((await call('store/buy', { body: { id: 'acc_party' } })).status, 401); assert.equal((await buy(g, 'nope')).j.error, 'no_item'); await give(g, 100);
+  x = await buy(g, 'sh_lion'); assert.equal(x.j.error, 'no_gold'); assert.equal(x.j.player.gold, 100); assert.equal((await call('player/update', { key: g, body: { avatar: Object.assign({}, look, { acc: 'party' }) } })).status, 403, 'not bought yet');
+  { const two = await Promise.all([buy(g, 'acc_catears'), buy(g, 'acc_propeller'), buy(g, 'acc_catears')]); assert.equal(two.filter(t => t.status === 200).length, 1, '60 + 80 does not fit in 100'); }
+  await give(g, 1000); const before = (await me(g)).gold; x = await buy(g, 'acc_party'); assert.equal(x.j.player.gold, before - 40); assert.equal(x.j.player.st.own.acc_party, 1); assert.equal((await buy(g, 'acc_party')).j.error, 'have_it'); assert.equal((await me(g)).gold, before - 40, 'not paid twice');
+  assert.equal((await call('player/update', { key: g, body: { avatar: Object.assign({}, look, { acc: 'party' }) } })).status, 200); assert.equal((await call('player/new', { ip: '8.8.7.9', body: { name: 'Cheat', avatar: Object.assign({}, look, { acc: 'halo' }) } })).status, 403);
+  // a Store bot, cup and gear are refused until bought
+  await give(g, 5000); let r = rid(); j = await send(g, '333', 3000, '2026-12-14', { b: 22 }, r); assert.equal(j.runs[0].race, undefined); await buy(g, 'bot_22'); j = await send(g, '333', 3000, '2026-12-14', { b: 22 }); assert.deepEqual(j.runs[0].race, { b: 22, won: true, first: true });
+  assert.ok(!cupOpen(CUPS.find(c => c.id === 'treasure'), j.player.st)); j = await send(g, '333', 1500, '2026-12-14', { g: { k: 'cup', c: 'treasure', id: 'tcup1' } }); assert.equal(j.runs[0].game, undefined); await buy(g, 'cup_treasure'); const g0 = (await me(g)); for (let i = 0; i < 4; i++) j = await send(g, '333', 1500, '2026-12-14', { g: { k: 'cup', c: 'treasure', id: 'tcup2' } }); assert.ok(j.runs[0].game.won && j.earned.includes('cup_treasure')); assert.ok(j.player.gold >= g0.gold + 35 + 60);
+  x = await call('player/update', { key: g, body: { gear: { cups: 'dragon', dance: 'disco' } } }); assert.deepEqual(x.j.player.st.gear, {}); await buy(g, 'dance_disco'); x = await call('player/update', { key: g, body: { gear: { cups: 'dragon', dance: 'disco' } } }); assert.deepEqual(x.j.player.st.gear, { dance: 'disco' });
+  assert.equal(JSON.parse((await db.prepare('SELECT st FROM players WHERE id = ?1').bind(g.slice(0, 32)).first()).st).own, undefined, 'what is owned lives in its own table');
+  // someone from before gold gets it for the trophies they already have, once, also when the Store is the first thing they use
+  const o = await mk('Oldie', '8.8.7.2'); await send(o, '333', 9000, '2026-12-14'); await db.prepare("UPDATE players SET st = json_remove(st, '$.gold', '$.lvGold') WHERE id = ?1").bind(o.slice(0, 32)).run();
+  const og = (await me(o)).gold; assert.ok(og > 0); assert.equal((await buy(o, 'sh_lion')).j.error, 'no_gold'); assert.equal((await me(o)).gold, og); j = await send(o, '333', 9500, '2026-12-14'); assert.equal(j.player.gold, og);
+  // ---- deleting ----
+  const d = await mk('Delia', '8.8.7.3'), day = new Date().toISOString().slice(0, 10), rows = async rg => (await call('board?f=333&range=' + rg)).j.rows.filter(q => q.name === 'Delia').map(q => q.ms);
+  await send(d, '333', 9000, day, {}, 'keep1'); const was = await me(d); j = await send(d, '333', 2500, day, {}, 'oops1'); assert.ok(j.earned.includes('s333_3') || j.earned.some(id => id.startsWith('s333_')), 'a wrong time earns trophies'); assert.deepEqual(await rows('all'), [2500]); assert.deepEqual(await rows('week'), [2500]);
+  assert.equal((await call('runs/delete', { body: { rid: 'oops1' } })).status, 401); assert.equal((await del(g, 'oops1')).j.gone, false, 'only your own'); assert.deepEqual(await rows('all'), [2500]); assert.equal((await del(d, "x' OR 1")).status, 400);
+  assert.deepEqual((await call('runs?f=333', { key: d })).j.runs.map(q => q.rid), ['oops1', 'keep1']); assert.equal((await call('runs?f=333')).status, 401);
+  x = await del(d, 'oops1'); assert.equal(x.j.gone, true); assert.deepEqual(await rows('all'), [9000]); assert.deepEqual(await rows('week'), [9000]);
+  { const p = x.j.player; assert.equal(p.st.best['333'], 9000); assert.equal(p.st.runs, 1); assert.equal(p.st.pbs, 0); assert.ok(x.j.lost.some(id => id.startsWith('s333_'))); for (const id of x.j.lost) assert.ok(!p.ach[id]); const kept = Object.keys(p.ach).filter(id => !was.ach[id]), up = kept.reduce((s, id) => s + ACH.find(a => a.id === id).xp, 0); assert.equal(p.xp, was.xp + up, 'the XP it gave is gone'); }
+  assert.equal((await del(d, 'oops1')).j.gone, false, 'twice is harmless'); assert.equal((await me(d)).xp, x.j.player.xp);
+  // delete and send again, over and over, gives nothing extra
+  { const a = await me(d); for (let i = 0; i < 5; i++) { r = 'loop' + i; await send(d, '333', botRace(botById(3), '333', r).ms, day, { b: 3 }, r); await del(d, r); } const b = await me(d), more = Object.keys(b.ach).filter(id => !a.ach[id]).map(id => ACH.find(q => q.id === id)); assert.equal(b.xp - a.xp, more.reduce((s, q) => s + q.xp, 0)); assert.ok(b.gold - a.gold <= more.reduce((s, q) => s + achGold(q), 0) + GOLD.level * (b.st.lvGold - a.st.lvGold)); assert.equal(b.st.raceWins, a.st.raceWins); assert.equal(b.st.bots[3], undefined); }
+  // the last time in a pattern: off the boards altogether; the day's last run takes the day bonus with it
+  await send(d, '66', 8000, day, {}, 'only66'); x = await del(d, 'only66'); assert.equal(x.j.player.st.best['66'], undefined); assert.ok(x.j.lost.includes('fmt_66')); assert.equal((await call('board?f=66&range=all')).j.rows.some(q => q.name === 'Delia'), false);
+  x = await del(d, 'keep1'); assert.equal(x.j.player.st.days, 0); assert.deepEqual(await rows('all'), []);
+  // average of 5 is worked out again
+  for (const [i, ms] of [5000, 5100, 5200, 5300, 5400, 1500].entries()) await send(d, '333', ms, day, {}, 'avg' + i); assert.equal((await me(d)).st.ao5['333'], 5200); x = await del(d, 'avg5'); assert.equal(x.j.player.st.ao5['333'], 5200); x = await del(d, 'avg4'); assert.equal(x.j.player.st.ao5['333'], undefined);
+  // gold already spent is not owed: it stops at nothing, and the item stays
+  { const s = await mk('Spendy', '8.8.7.4'); await send(s, '333', 2500, day, {}, 'big1'); const had = (await me(s)).gold; assert.ok(had >= 50); await buy(s, 'sh_fox'); x = await del(s, 'big1'); assert.ok(x.j.player.gold >= 0); assert.equal(x.j.player.st.own.sh_fox, 1); }
+  // a look that a lost trophy had opened comes off; a run saved before v0.18 can be deleted too
+  { const u = UNLOCKS.find(q => M.fromTimes(q.ach)); if (u) { await db.prepare('UPDATE players SET avatar = ?2, ach = ?3, st = json_set(st, ?4, 1) WHERE id = ?1').bind(d.slice(0, 32), JSON.stringify(Object.assign({}, look, { [u.key]: u.value })), JSON.stringify({ [u.ach]: 5 }), '$.x').run(); await send(d, '363', 9000, day, {}, 'zz01'); x = await del(d, 'zz01'); assert.notEqual(x.j.player.avatar[u.key], u.value); } }
+  await send(d, '363', 9000, day, {}, 'pre18'); await db.prepare("DELETE FROM runfx WHERE rid = 'pre18'").run(); x = await del(d, 'pre18'); assert.equal(x.j.gone, true); assert.equal(x.j.player.st.best['363'], undefined);
 }
 // rate limit on new players
 let last; for (let i = 0; i < 8; i++) last = await call('player/new', { ip: '7.7.7.7', body: { name: 'Kid' + i, avatar: look } });
