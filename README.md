@@ -1,6 +1,6 @@
 # stackpulse-builds
 
-StackPulse is a phone timer for sport (cup) stacking: rest both hands on the two pads, lift to start, tap anywhere to stop. Players with Ding Squad-style avatars, weekly and all-time leaderboards per format (3-3-3, 3-6-3, 6-6, 1-10-1, Cycle), trophies, XP and levels, and 14 bots to race. Single-page web app served by a Cloudflare Worker and updated automatically from this repo.
+StackPulse is a phone timer for sport (cup) stacking: rest both hands on the two pads, lift to start, tap anywhere to stop. Players with Ding Squad-style avatars, weekly and all-time leaderboards per format (3-3-3, 3-6-3, 6-6, 1-10-1, Cycle), trophies, XP and levels, and 21 bots to race. Single-page web app served by a Cloudflare Worker and updated automatically from this repo.
 
 ## How updates work
 Push `test/app.json` + `test/build.txt` → GitHub webhook pings `stackpulse-updater` (5-minute check as backup) → it installs the build into D1 `stackpulsetest` → the site Worker (loader) serves it. Phones show "Update now" when a new version is ready. The version shows in Settings.

@@ -15,7 +15,8 @@ export const MAX_RUN_MS = 10 * 60 * 1000;
 
 /* st (player stats the server keeps): runs, days, streak, bestStreak, pbs, best{f:ms}, fmts{f:n}, today (runs today), hr (local hour of this run),
    ao5{f:ms}, rank{f:n} (best all-time rank), clean (runs in a row with no +2/DNF),
-   races, raceWins, raceRow (wins in a row now), bestRow, bots{id:wins} */
+   races, raceWins, raceRow (wins in a row now), bestRow, bots{id:wins}, wonF{f:wins} (race wins per pattern), close (wins by less than CLOSE_MS) */
+export const CLOSE_MS = 500;
 const sub = (f, s) => st => st.best && st.best[f] != null && st.best[f] < s * 1000;
 const subP = (f, s) => st => st.best && st.best[f] != null ? [st.best[f] < s * 1000 ? 1 : 0, 1] : [0, 1];
 const cnt = (k, n) => ({ test: st => (st[k] || 0) >= n, prog: st => [Math.min(st[k] || 0, n), n] });
@@ -24,6 +25,7 @@ const rankAny = n => ({ test: st => Object.values(st.rank || {}).some(r => r > 0
 const beat = id => ({ test: st => !!(st.bots && st.bots[id]), prog: st => [st.bots && st.bots[id] ? 1 : 0, 1] });
 export const botsBeaten = st => Object.values(st.bots || {}).filter(n => n > 0).length;
 const beatenBefore = st => botsBeaten(st) - (st.bots && st.bots[14] ? 1 : 0);   // everyone except Alpha Rizzler
+const wonIn = st => BOARD_FORMATS.filter(f => st.wonF && st.wonF[f] > 0).length;
 
 export const ACH = [
   Object.assign({ id: 'first_run', icon: '🥤', name: 'First stack', desc: 'Finish your first timed run', xp: 25 }, cnt('runs', 1)),
@@ -66,9 +68,13 @@ export const ACH = [
   Object.assign({ id: 'bot_5', icon: '👊', name: 'Bot basher', desc: 'Beat 5 different bots', xp: 100 }, { test: st => botsBeaten(st) >= 5, prog: st => [Math.min(botsBeaten(st), 5), 5] }),
   Object.assign({ id: 'race_25', icon: '🏁', name: 'Racer', desc: 'Win 25 races against bots', xp: 150 }, cnt('raceWins', 25)),
   Object.assign({ id: 'race_row5', icon: '🎳', name: 'Hot streak', desc: 'Win 5 bot races in a row', xp: 75 }, cnt('bestRow', 5)),
+  Object.assign({ id: 'race_all5', icon: '🧩', name: 'Pattern master', desc: 'Win a bot race in all 5 patterns', xp: 150 }, { test: st => wonIn(st) >= 5, prog: st => [wonIn(st), 5] }),
+  Object.assign({ id: 'race_close3', icon: '📸', name: 'Photo finish', desc: 'Win 3 bot races by less than half a second', xp: 150 }, cnt('close', 3)),
+  Object.assign({ id: 'race_row10', icon: '☄️', name: 'Unstoppable', desc: 'Win 10 bot races in a row', xp: 200 }, cnt('bestRow', 10)),
+  Object.assign({ id: 'bot_12', icon: '🥷', name: 'Bot hunter', desc: 'Beat 12 different bots', xp: 200 }, { test: st => botsBeaten(st) >= 12, prog: st => [Math.min(botsBeaten(st), 12), 12] }),
   Object.assign({ id: 'beat_zap', icon: '🔌', name: 'Unplugged', desc: 'Beat ZAP-9000', xp: 200 }, beat(11)),
   Object.assign({ id: 'beat_orion', icon: '🌌', name: 'Overlord down', desc: 'Beat Overlord Orion', xp: 250 }, beat(12)),
-  Object.assign({ id: 'alpha_ready', icon: '⚔️', name: 'Final challenger', desc: 'Beat all 13 other bots', xp: 300 }, { test: st => beatenBefore(st) >= 13, prog: st => [beatenBefore(st), 13] }),
+  Object.assign({ id: 'alpha_ready', icon: '⚔️', name: 'Final challenger', desc: 'Beat all 20 other bots', xp: 300 }, { test: st => beatenBefore(st) >= BOTS.length - 1, prog: st => [beatenBefore(st), BOTS.length - 1] }),
   Object.assign({ id: 'beat_alpha', icon: '🐺', name: 'Rizz Slayer', desc: 'Beat the Alpha Rizzler', xp: 1000 }, beat(14))
 ];
 
@@ -107,12 +113,19 @@ export const BOTS = [
   { id: 2, name: 'Wobbly Wes', title: 'The Cup Dropper', s: 2, fum: 0.4, wob: 0.14, blurb: 'Not slow, just clumsy. Drops a cup a lot.', look: L('boy', 3, 'curly', 5, 3, 'tee', 4, { glasses: 'round', freckles: true }) },
   { id: 3, name: 'Casual Cleo', title: 'The Chill One', s: 3, fum: 0.12, wob: 0.09, blurb: 'Relaxed and steady. Keeps you honest.', look: L('girl', 4, 'wavy', 1, 2, 'tee', 7, { acc: 'phones', accColor: 0 }) },
   { id: 4, name: 'Quick Quinn', title: 'The Sprinter', s: 4, fum: 0.12, wob: 0.09, ach: 'runs_10', blurb: 'Light hands and gaining speed.', look: L('girl', 2, 'ponytail', 5, 3, 'jersey', 3, { acc: 'headband', accColor: 0, num: 4 }) },
+  { id: 15, name: 'Steady Eddie', title: 'The Metronome', s: 4.6, fum: 0, wob: 0.03, ach: 'runs_50', blurb: 'Same speed, every time. Tick, tock.', look: L('boy', 2, 'sidepart', 3, 0, 'tee', 11, { glasses: 'round' }) },
   { id: 5, name: 'Pyramid Pete', title: 'The Tower Builder', s: 5, at: { '333': 4.2, '66': 5.8, '1101': 6.2 }, fum: 0.1, wob: 0.08, ach: 'fmt_1101', blurb: 'Loves tall stacks. Weaker at 3-3-3.', look: L('boy', 5, 'flattop', 0, 0, 'hoodie', 4, { glasses: 'square' }) },
+  { id: 16, name: 'Rocket Rosa', title: 'The All-Rounder', s: 5.3, at: { '66': 5.6, '363': 5.5 }, fum: 0.1, wob: 0.07, ach: 'race_all5', blurb: 'Good at every pattern. No weak spots.', look: L('girl', 3, 'halfup', 14, 2, 'hoodie', 13, { freckles: true }) },
   { id: 6, name: 'Turbo Tess', title: 'The Daredevil', s: 5.6, fum: 0.2, wob: 0.09, ach: 'race_row5', also: 'streak_3', blurb: 'All speed, no brakes. Sometimes crashes.', look: L('girl', 6, 'spacebuns', 10, 1, 'jersey', 6, { num: 99 }) },
+  { id: 17, name: 'Racer Ray', title: 'The Regular', s: 5.8, at: { '1101': 6.3 }, fum: 0.08, wob: 0.07, ach: 'race_25', blurb: 'Races all day and never gets tired.', look: L('boy', 6, 'afro', 0, 1, 'jersey', 2, { num: 25 }) },
   { id: 7, name: 'Speedy Skye', title: 'The Blur', s: 6, at: { '333': 7.2, 'cyc': 5.2 }, fum: 0.08, wob: 0.07, ach: 's333_5', blurb: 'A blur at 3-3-3. Runs out of puff in the Cycle.', look: L('girl', 0, 'pixie', 11, 4, 'tee', 1, { acc: 'headband', accColor: 9 }) },
+  { id: 18, name: 'Close-Call Cam', title: 'The Photo Finish', s: 6.2, fum: 0.05, wob: 0.08, ach: 'race_close3', blurb: 'It always comes down to the last cup.', look: L('boy', 0, 'mullet', 4, 3, 'tee', 5, { acc: 'headband', accColor: 9 }) },
   { id: 8, name: 'Cycle Cy', title: 'The Marathon Stacker', s: 6.4, at: { '333': 5.6, 'cyc': 7.6 }, fum: 0.06, wob: 0.06, ach: 'scyc_20', blurb: 'Never forgets a step of the Cycle.', look: L('boy', 7, 'dreads', 0, 1, 'hoodie', 12, { acc: 'cap', accColor: 7 }) },
+  { id: 19, name: 'Iron Ivy', title: 'The Hard Worker', s: 6.7, at: { 'cyc': 7 }, fum: 0.03, wob: 0.05, ach: 'runs_100', blurb: 'Practised while you were sleeping.', look: L('girl', 4, 'sidetail', 2, 5, 'jersey', 10, { num: 10 }) },
   { id: 9, name: 'Blitz', title: 'The Lightning Rod', s: 7, fum: 0.07, wob: 0.07, ach: 'bot_5', blurb: 'Done before the thunder.', look: L('boy', 1, 'spiky', 6, 4, 'jersey', 1, { num: 88 }) },
+  { id: 20, name: 'Comet Kai', title: 'The Unstoppable', s: 7.2, fum: 0.05, wob: 0.05, ach: 'race_row10', blurb: 'Once Kai gets going, look out.', look: L('boy', 3, 'mohawk', 11, 4, 'hoodie', 6) },
   { id: 10, name: 'Titan Tia', title: 'The Unbreakable', s: 7.5, fum: 0, wob: 0.03, ach: 'clean_20', blurb: 'Never drops a cup. Ever.', look: L('girl', 5, 'braids', 0, 0, 'jersey', 5, { acc: 'headband', accColor: 3, num: 1 }) },
+  { id: 21, name: 'Shadow Shay', title: 'The Silent One', s: 7.7, fum: 0.03, wob: 0.05, ach: 'bot_12', blurb: 'No sound. No mistakes. Gone.', look: L('girl', 5, 'bob', 0, 5, 'hoodie', 8, { acc: 'beanie', accColor: 8 }) },
   { id: 11, name: 'ZAP-9000', title: 'The Stacking Machine', s: 8, fum: 0.03, wob: 0.03, ach: 's363_6', robot: '#ff3d71', blurb: 'Half machine, all speed.' },
   { id: 12, name: 'Overlord Orion', title: 'The Overlord', s: 8.6, fum: 0.04, wob: 0.05, ach: 'beat_zap', blurb: 'Rules the stacking table. Almost unbeatable.', look: L('boy', 4, 'undercut', 14, 5, 'hoodie', 8, { glasses: 'sun' }) },
   { id: 13, name: 'NOVA', title: 'The Singularity', s: 9.3, fum: 0.02, wob: 0.03, ach: 'beat_orion', robot: '#39e6ff', blurb: 'Faster than light. Nearly.' },
