@@ -1,14 +1,15 @@
 // StackPulse site Worker (loader) — serves the app installed in D1 by stackpulse-updater,
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
-import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botUnlocked, botRace, botXp, botsBeaten, CLOSE_MS, XP_WIN, newGame, gameOk, gameStep, cupById, cupOpen, newDaily, dailyStep, XP_DAILY, XP_AGAIN, cleanGear, CHAL_TRIES } from './meta.js';
+import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botUnlocked, botRace, botXp, botGold, botsBeaten, CLOSE_MS, newGame, gameOk, gameStep, cupById, cupOpen, newDaily, fixDaily, dailyStep, XP_DAILY, XP_MORE, XP_AGAIN, cleanGear, CHAL_TRIES, GOLD, achGold, bossGold, shopById, unlockedLook, fromTimes, fromRank } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l11';                 // loader version (shown in /api/health)
+const LOADER = 'l12';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
 const NEW_PLAYERS_PER_HOUR = 6;      // new players one network address may make per hour
 const NEW_PLAYERS_PER_DAY = 20;      // ... and per day
 const RUNS_PER_DAY = 1500;           // most runs one player can send in a day
+const DELETES_PER_DAY = 300;         // most saved times one player can delete in a day
 const BOARD_SIZE = 50;               // rows on each leaderboard
 const MAX_FRIENDS = 100;             // friends per player
 const FRIEND_ADDS_PER_DAY = 40;      // friend codes one player may try per day
@@ -66,7 +67,10 @@ async function tables(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS survs_f ON survs (f, n)'),
     db.prepare('CREATE TABLE IF NOT EXISTS chals (id TEXT PRIMARY KEY, a TEXT NOT NULL, b TEXT NOT NULL, f TEXT NOT NULL, ms INTEGER NOT NULL, at INTEGER NOT NULL, tries INTEGER NOT NULL DEFAULT 0, res INTEGER NOT NULL DEFAULT 0, seen INTEGER NOT NULL DEFAULT 0)'),
     db.prepare('CREATE INDEX IF NOT EXISTS chals_b ON chals (b, res)'),
-    db.prepare('CREATE INDEX IF NOT EXISTS chals_a ON chals (a, res)')
+    db.prepare('CREATE INDEX IF NOT EXISTS chals_a ON chals (a, res)'),
+    /* runfx: what a run gave (JSON: x XP, g gold, pb, gh, b bot beaten, c close win), so deleting it can take the same back. owned: Store items and what was paid; gold left = st.gold - the sum of cost. */
+    db.prepare('CREATE TABLE IF NOT EXISTS runfx (pid TEXT NOT NULL, rid TEXT NOT NULL, d TEXT NOT NULL, PRIMARY KEY (pid, rid))'),
+    db.prepare('CREATE TABLE IF NOT EXISTS owned (pid TEXT NOT NULL, item TEXT NOT NULL, cost INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pid, item))')
   ]);
   tablesReady = true;
 }
@@ -110,11 +114,22 @@ async function auth(request, db) {
   if (!p || p.sh !== await sha(m[2])) return null;
   return p;
 }
-function pub(p) {
-  const st = JSON.parse(p.st), ach = JSON.parse(p.ach), lv = levelFor(p.xp);
-  return { id: p.id, name: p.name, avatar: JSON.parse(p.avatar), xp: p.xp, level: lv.level, into: lv.into, need: lv.need, st, ach };
+/* a player's stats with every field there. Someone from before gold gets the gold for the trophies they already have. */
+function statsOf(p) {
+  const raw = JSON.parse(p.st), st = Object.assign(blankStats(), raw);
+  if (raw.gold == null) { const ach = JSON.parse(p.ach); st.gold = ACH.reduce((n, a) => n + (ach[a.id] ? achGold(a) : 0), 0); st.lvGold = levelFor(p.xp).level; }
+  return st;
 }
-const blankStats = () => ({ runs: 0, days: 0, streak: 0, bestStreak: 0, lastDay: null, today: 0, pbs: 0, clean: 0, bestClean: 0, best: {}, fmts: {}, ao5: {}, rank: {}, hr: null, races: 0, raceWins: 0, raceRow: 0, bestRow: 0, bots: {}, wonF: {}, close: 0, game: null, cups: {}, boss: {}, surv: {}, daily: null, dailies: 0, ghosts: 0, chals: 0, gear: {} });
+async function ownedBy(db, pid) {
+  const rows = (await db.prepare('SELECT item, cost FROM owned WHERE pid = ?1').bind(pid).all()).results || [];
+  return { own: Object.fromEntries(rows.map(r => [r.item, 1])), spent: rows.reduce((n, r) => n + r.cost, 0) };
+}
+async function pub(db, id) {
+  const p = await db.prepare('SELECT * FROM players WHERE id = ?1').bind(id).first(), { own, spent } = await ownedBy(db, id);
+  const st = Object.assign(statsOf(p), { own }), ach = JSON.parse(p.ach), lv = levelFor(p.xp);
+  return { gold: Math.max(0, st.gold - spent), id: p.id, name: p.name, avatar: JSON.parse(p.avatar), xp: p.xp, level: lv.level, into: lv.into, need: lv.need, st, ach };
+}
+const blankStats = () => ({ runs: 0, days: 0, streak: 0, bestStreak: 0, lastDay: null, today: 0, pbs: 0, clean: 0, bestClean: 0, best: {}, fmts: {}, ao5: {}, rank: {}, hr: null, races: 0, raceWins: 0, raceRow: 0, bestRow: 0, bots: {}, wonF: {}, close: 0, game: null, cups: {}, boss: {}, surv: {}, daily: null, dailies: 0, ghosts: 0, chals: 0, gear: {}, dailyAll: 0, spree: 0, gold: 0, lvGold: 1 });
 const dayBefore = d => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); };
 const fmtOf = id => FORMATS.find(f => f.id === id);
 async function body(request) { try { const t = await request.text(); if (t.length > 200000) return null; return JSON.parse(t); } catch (e) { return null; } }
@@ -129,25 +144,24 @@ async function newPlayer(request, env) {
   if (await hit(db, 'np1:' + ip, NEW_PLAYERS_PER_HOUR, 3600000) || await hit(db, 'np24:' + ip, NEW_PLAYERS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
   const id = hex(16), secret = hex(32), now = Date.now();
   await db.prepare('INSERT INTO players (id, sh, name, avatar, xp, st, ach, created, seen) VALUES (?1, ?2, ?3, ?4, 0, ?5, ?6, ?7, ?7)').bind(id, await sha(secret), nm.name, JSON.stringify(look), JSON.stringify(blankStats()), '{}', now).run();
-  const p = await db.prepare('SELECT * FROM players WHERE id = ?1').bind(id).first();
-  return json({ key: id + '.' + secret, player: pub(p) });
+  return json({ key: id + '.' + secret, player: await pub(db, id) });
 }
 async function updatePlayer(request, env) {
   const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
   const b = await body(request); if (!b) return json({ error: 'bad_request' }, 400);
-  let name = p.name, look = JSON.parse(p.avatar);
+  let name = p.name, look = JSON.parse(p.avatar); const { own } = await ownedBy(db, p.id);
   if (b.name != null) { const nm = cleanName(b.name); if (nm.err) return json({ error: nm.err }, 400); name = nm.name; }
-  if (b.avatar != null) { look = cleanLook(b.avatar); if (!look) return json({ error: 'bad_avatar' }, 400); const lk = lookLockedBy(look, JSON.parse(p.ach)); if (lk) return json({ error: 'locked', ach: lk }, 403); }
+  if (b.avatar != null) { look = cleanLook(b.avatar); if (!look) return json({ error: 'bad_avatar' }, 400); const lk = lookLockedBy(look, JSON.parse(p.ach), own); if (lk) return json({ error: 'locked', ach: lk }, 403); }
   await db.prepare('UPDATE players SET name = ?2, avatar = ?3, seen = ?4 WHERE id = ?1').bind(p.id, name, JSON.stringify(look), Date.now()).run();
-  if (b.gear != null) await db.prepare("UPDATE players SET st = json_set(st, '$.gear', json(?2)) WHERE id = ?1").bind(p.id, JSON.stringify(cleanGear(b.gear, levelFor(p.xp).level))).run();   // only the gear: a run saved at the same moment is kept
-  return json({ player: pub(await db.prepare('SELECT * FROM players WHERE id = ?1').bind(p.id).first()) });
+  if (b.gear != null) await db.prepare("UPDATE players SET st = json_set(st, '$.gear', json(?2)) WHERE id = ?1").bind(p.id, JSON.stringify(cleanGear(b.gear, levelFor(p.xp).level, own))).run();   // only the gear: a run saved at the same moment is kept
+  return json({ player: await pub(db, p.id) });
 }
 /* The app sends finished runs (one or a batch, oldest first). The server checks each, updates stats/XP/bests, and decides achievements. */
 async function postRuns(request, env) {
   const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
   const b = await body(request); if (!b || !Array.isArray(b.runs) || b.runs.length > 50) return json({ error: 'bad_request' }, 400);
   if (await hit(db, 'runs:' + p.id, RUNS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
-  const st = Object.assign(blankStats(), JSON.parse(p.st)), ach = JSON.parse(p.ach);
+  const st = statsOf(p), ach = JSON.parse(p.ach), { own } = await ownedBy(db, p.id); st.own = own;   // own is taken out again before saving
   let xp = p.xp; const now = Date.now(), out = [], earned = [];
   for (const r of b.runs) {
     const f = fmtOf(r && r.f);
@@ -157,11 +171,12 @@ async function postRuns(request, env) {
     const at = Math.min(Number(r.at) || now, now + 86400000);
     const ins = await db.prepare('INSERT OR IGNORE INTO runs (pid, rid, f, ms, pen, dnf, ok, at, sat, day) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)').bind(p.id, rid, f.id, r.ms, pen, dnf, ok, at, now, r.day).run();
     if (!ins.meta || !ins.meta.changes) { out.push({ rid, ok: true, dup: true }); continue; }
+    const xp0 = xp, gold0 = st.gold, fx = {}; let dayXp = 0;
     st.runs++; st.fmts[f.id] = (st.fmts[f.id] || 0) + 1; xp += XP_RUN;
     if (pen || dnf) st.clean = 0; else { st.clean++; xp += XP_CLEAN; }
     st.bestClean = Math.max(st.bestClean, st.clean);
     const dn = await db.prepare('SELECT COUNT(*) AS n FROM runs WHERE pid = ?1 AND day = ?2').bind(p.id, r.day).first();
-    if (dn && dn.n === 1) { st.days++; xp += XP_DAY; }
+    if (dn && dn.n === 1) { st.days++; dayXp = XP_DAY; }
     if (!st.lastDay || r.day > st.lastDay) { st.streak = st.lastDay && dayBefore(r.day) === st.lastDay ? st.streak + 1 : 1; st.lastDay = r.day; st.today = 0; }
     if (r.day === st.lastDay) st.today++;
     st.bestStreak = Math.max(st.bestStreak, st.streak);
@@ -170,33 +185,36 @@ async function postRuns(request, env) {
     if (ok && BOARD_FORMATS.includes(f.id)) {
       const tot = r.ms + pen;
       if (st.best[f.id] == null || tot < st.best[f.id]) {
-        if (st.best[f.id] != null) { st.pbs++; xp += XP_PB; if (r.gh) st.ghosts++; }
+        if (st.best[f.id] != null) { st.pbs++; xp += XP_PB; st.gold += GOLD.pb; fx.pb = 1; if (r.gh) { st.ghosts++; fx.gh = 1; } }
         pb = true; st.best[f.id] = tot;
         await db.prepare('INSERT OR REPLACE INTO bests (pid, f, ms, at) VALUES (?1, ?2, ?3, ?4)').bind(p.id, f.id, tot, now).run();
         const rk = await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players q ON q.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND q.hidden = 0 AND q.id NOT IN (SELECT pid FROM offboard)').bind(f.id, tot).first();
         const rank = (rk ? rk.n : 0) + 1; st.rank[f.id] = st.rank[f.id] ? Math.min(st.rank[f.id], rank) : rank;
       }
-      const last = (await db.prepare('SELECT ms, pen, dnf FROM runs WHERE pid = ?1 AND f = ?2 AND (ok = 1 OR dnf = 1) ORDER BY at DESC LIMIT 5').bind(p.id, f.id).all()).results || [];
+      const last = (await db.prepare('SELECT ms, pen, dnf FROM runs WHERE pid = ?1 AND f = ?2 AND (ok = 1 OR dnf = 1) ORDER BY at DESC, rowid DESC LIMIT 5').bind(p.id, f.id).all()).results || [];
       if (last.length === 5) { const t = last.map(x => x.dnf ? Infinity : x.ms + x.pen).sort((a, b) => a - b); if (t[3] !== Infinity) st.ao5[f.id] = Math.round((t[1] + t[2] + t[3]) / 3); }
     }
     /* a race against a bot: the bot's time is worked out here again, and a bot this player hasn't unlocked never counts */
     let race;
     const bot = Number.isInteger(r.b) ? botById(r.b) : null;
-    if (bot && BOARD_FORMATS.includes(f.id) && (ok || dnf) && botUnlocked(bot, ach)) {
+    if (bot && BOARD_FORMATS.includes(f.id) && (ok || dnf) && botUnlocked(bot, ach, own)) {
       const lead = botRace(bot, f.id, rid).ms - r.ms - pen, won = !dnf && lead >= 0, first = won && !st.bots[bot.id];
       st.races++;
-      if (won) { st.raceWins++; st.raceRow++; st.bestRow = Math.max(st.bestRow, st.raceRow); st.bots[bot.id] = (st.bots[bot.id] || 0) + 1; st.wonF[f.id] = (st.wonF[f.id] || 0) + 1; if (lead < CLOSE_MS) st.close++; xp += first ? botXp(bot) : XP_WIN; } else st.raceRow = 0;
-      race = { b: bot.id, won, first };
+      if (won) { st.raceWins++; st.raceRow++; st.bestRow = Math.max(st.bestRow, st.raceRow); st.bots[bot.id] = (st.bots[bot.id] || 0) + 1; st.wonF[f.id] = (st.wonF[f.id] || 0) + 1; if (lead < CLOSE_MS) { st.close++; fx.c = 1; } fx.b = bot.id; xp += botXp(bot, first); st.gold += botGold(bot, first); } else st.raceRow = 0;
+      race = { b: bot.id, won, first }; fx.r = 1;
     }
+    /* what deleting this run takes back: not the first-run-of-the-day bonus, which goes only with the day's last run */
+    fx.x = xp - xp0; fx.g = st.gold - gold0; if (dayXp) { xp += dayXp; st.gold += GOLD.day; }
+    await db.prepare('INSERT OR REPLACE INTO runfx (pid, rid, d) VALUES (?1, ?2, ?3)').bind(p.id, rid, JSON.stringify(fx)).run();
     /* cups, boss battles, Survival: the run moves its game on by one step, worked out here again */
     const tot = r.ms + pen, g = r.g; let game, chal;
     if (g && typeof g === 'object' && /^[a-z0-9]{4,24}$/.test(g.id || '') && gameOk(g.k, g.c, f.id)) {
-      const open = g.k === 'cup' ? cupOpen(cupById(g.c), st) : g.k === 'boss' ? botUnlocked(botById(g.c), ach) : true;
+      const open = g.k === 'cup' ? cupOpen(cupById(g.c), st) : g.k === 'boss' ? botUnlocked(botById(g.c), ach, own) : true;
       const was = st.game && st.game.id === g.id ? st.game : open ? newGame(g.k, g.k === 'surv' ? 0 : g.c, g.id, f.id) : null;
       if (was && was.k === g.k && was.f === f.id && !was.over) {
         const n = st.game = gameStep(was, { rid, ms: tot, dnf, ok });
         if (n.k === 'surv' && n.w > (st.surv[f.id] || 0)) { st.surv[f.id] = n.w; await db.prepare('INSERT OR REPLACE INTO survs (pid, f, n, at) VALUES (?1, ?2, ?3, ?4)').bind(p.id, f.id, n.w, now).run(); }
-        if (n.won) { const box = n.k === 'cup' ? st.cups : st.boss; box[n.c] = (box[n.c] || 0) + 1; if (box[n.c] > 1) xp += XP_AGAIN; }
+        if (n.won) { const box = n.k === 'cup' ? st.cups : st.boss; box[n.c] = (box[n.c] || 0) + 1; if (box[n.c] > 1) xp += XP_AGAIN; st.gold += n.k === 'cup' ? cupById(n.c).gold : bossGold(n.c); }
         game = { k: n.k, c: n.c, w: n.w, l: n.l, over: n.over, won: n.won };
       }
     }
@@ -206,24 +224,85 @@ async function postRuns(request, env) {
       if (c) {
         const won = !dnf && tot <= c.ms, end = won ? 1 : c.tries + 1 >= CHAL_TRIES ? 2 : 0;
         await db.prepare('UPDATE chals SET tries = tries + 1, res = ?2 WHERE id = ?1').bind(c.id, end).run();
-        if (won) { if (st.chals++) xp += XP_AGAIN; }
+        if (won) { if (st.chals++) xp += XP_AGAIN; st.gold += GOLD.chal; }
         chal = { won, left: end ? 0 : CHAL_TRIES - c.tries - 1 };
       }
     }
     /* today's challenge (the day on the player's phone; a day that is far off never counts) */
     const off = (Date.parse(r.day + 'T12:00:00Z') - now) / 86400000; let daily;
     if (off < 1.6 && off > -7 && (!st.daily || r.day >= st.daily.day)) {
-      const was = st.daily && st.daily.day === r.day ? st.daily : newDaily(r.day);
+      const was = st.daily && st.daily.day === r.day ? fixDaily(st.daily) : newDaily(r.day);
       st.daily = dailyStep(was, { f: f.id, ms: tot, pen, dnf, ok, bot: bot ? bot.id : 0, won: !!bot && BOARD_FORMATS.includes(f.id) && !!ok && tot <= botRace(bot, f.id, rid).ms });
-      if (st.daily.done && !was.done) { st.dailies++; xp += XP_DAILY; daily = true; }
+      if (st.daily.i > was.i) {   // the first of the day is the daily challenge; the ones after it are extra
+        const more = was.i > 0; if (!more) st.dailies++; st.dailyAll = Math.max(st.dailyAll, st.dailies - (more ? 0 : 1)) + 1; st.spree = Math.max(st.spree, st.daily.i);
+        daily = { more, xp: more ? XP_MORE : XP_DAILY, gold: more ? GOLD.more : GOLD.daily }; xp += daily.xp; st.gold += daily.gold;
+      }
     }
-    for (const a of ACH) if (!ach[a.id] && a.test(st)) { ach[a.id] = now; xp += a.xp; earned.push(a.id); }
+    for (const a of ACH) if (!ach[a.id] && a.test(st)) { ach[a.id] = now; xp += a.xp; st.gold += achGold(a); earned.push(a.id); }
     out.push({ rid, ok: true, counted: !!ok, pb, race, game, chal, daily });
   }
-  st.hr = null;
+  st.hr = null; delete st.own;
+  const lvNow = levelFor(xp).level, lvPaid = Math.max(0, lvNow - st.lvGold); st.gold += GOLD.level * lvPaid; st.lvGold = Math.max(st.lvGold, lvNow);   // each level pays once, even after a deleted time
   await db.prepare('UPDATE players SET st = ?2, ach = ?3, xp = ?4, seen = ?5 WHERE id = ?1').bind(p.id, JSON.stringify(st), JSON.stringify(ach), xp, now).run();
-  const lvBefore = levelFor(p.xp).level, lvAfter = levelFor(xp).level;
-  return json({ runs: out, earned, levelUp: lvAfter > lvBefore ? lvAfter : 0, player: pub(await db.prepare('SELECT * FROM players WHERE id = ?1').bind(p.id).first()) });
+  return json({ runs: out, earned, levelUp: lvNow > levelFor(p.xp).level ? lvNow : 0, levelGold: GOLD.level * lvPaid, player: await pub(db, p.id) });
+}
+/* the player's own saved times in one pattern (newest 300, and the best one), so a wrong one can be found on any phone */
+async function myRuns(request, env, url) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  const f = fmtOf(url.searchParams.get('f')); if (!f) return json({ error: 'bad_format' }, 400);
+  const get = async (where, order, n) => (await db.prepare('SELECT rid, ms, pen, dnf, at FROM runs WHERE pid = ?1 AND f = ?2' + where + ' ORDER BY ' + order + ' LIMIT ' + n).bind(p.id, f.id).all()).results || [];
+  const list = await get('', 'at DESC, rowid DESC', 300), best = (await get(' AND ok = 1', 'ms + pen', 1))[0];
+  if (best && !list.some(r => r.rid === best.rid)) list.push(best);
+  return json({ f: f.id, runs: list });
+}
+/* Delete one saved time: off every board, with the XP and gold it gave. Trophies that only this time earned go too. The result of a cup, boss battle or friend's challenge stands. */
+async function deleteRun(request, env) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  const b = await body(request), rid = String(b && b.rid || ''); if (!/^[a-z0-9]{4,24}$/.test(rid)) return json({ error: 'bad_request' }, 400);
+  if (await hit(db, 'del:' + p.id, DELETES_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
+  const run = await db.prepare('SELECT * FROM runs WHERE pid = ?1 AND rid = ?2').bind(p.id, rid).first();
+  const del = run && await db.prepare('DELETE FROM runs WHERE pid = ?1 AND rid = ?2').bind(p.id, rid).run();
+  if (!del || !del.meta.changes) return json({ gone: false, lost: [], player: await pub(db, p.id) });
+  const row = await db.prepare('SELECT d FROM runfx WHERE pid = ?1 AND rid = ?2').bind(p.id, rid).first();
+  const fx = row ? JSON.parse(row.d) : { x: XP_RUN + (run.pen || run.dnf ? 0 : XP_CLEAN), g: 0 };   // a run from before v0.18
+  const st = statsOf(p), ach = JSON.parse(p.ach), f = run.f, { own, spent } = await ownedBy(db, p.id), lost = [];
+  let xp = p.xp - fx.x, gold = st.gold - fx.g;
+  const less = (o, k) => { o[k] = Math.max(0, (o[k] || 0) - 1); };
+  less(st, 'runs'); less(st.fmts, f); if (run.day === st.lastDay) less(st, 'today');
+  if (fx.pb) less(st, 'pbs'); if (fx.gh) less(st, 'ghosts'); if (fx.c) less(st, 'close'); if (fx.r) less(st, 'races');
+  if (fx.b) { less(st, 'raceWins'); less(st.wonF, f); less(st.bots, fx.b); if (!st.bots[fx.b]) delete st.bots[fx.b]; }
+  if (!(await db.prepare('SELECT 1 AS x FROM runs WHERE pid = ?1 AND day = ?2 LIMIT 1').bind(p.id, run.day).first())) { less(st, 'days'); xp -= XP_DAY; if (row) gold -= GOLD.day; }
+  let steady = null;   // best average of 5 that is left
+  if (BOARD_FORMATS.includes(f)) {
+    const left = (await db.prepare('SELECT ms, pen, dnf FROM runs WHERE pid = ?1 AND f = ?2 AND (ok = 1 OR dnf = 1) ORDER BY at, rowid').bind(p.id, f).all()).results || [], t = left.map(x => x.dnf ? Infinity : x.ms + x.pen);
+    delete st.ao5[f];
+    for (let i = 5; i <= t.length; i++) { const s = t.slice(i - 5, i).sort((a, c) => a - c); if (s[3] === Infinity) continue; const a = Math.round((s[1] + s[2] + s[3]) / 3); if (steady == null || a < steady) steady = a; if (i === t.length) st.ao5[f] = a; }
+    if (run.ok && st.best[f] === run.ms + run.pen) {
+      const best = await db.prepare('SELECT ms + pen AS ms, sat FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 ORDER BY ms + pen, sat LIMIT 1').bind(p.id, f).first();
+      if (!best) { delete st.best[f]; delete st.rank[f]; await db.prepare('DELETE FROM bests WHERE pid = ?1 AND f = ?2').bind(p.id, f).run(); }
+      else if (best.ms !== st.best[f]) {
+        st.best[f] = best.ms; await db.prepare('INSERT OR REPLACE INTO bests (pid, f, ms, at) VALUES (?1, ?2, ?3, ?4)').bind(p.id, f, best.ms, best.sat).run();
+        st.rank[f] = (await db.prepare('SELECT COUNT(*) AS n FROM bests b JOIN players q ON q.id = b.pid WHERE b.f = ?1 AND b.ms < ?2 AND q.hidden = 0 AND q.id NOT IN (SELECT pid FROM offboard)').bind(f, best.ms).first()).n + 1;
+      }
+    }
+  }
+  for (const a of ACH) if (ach[a.id] && (a.id === 'ao5_333_4' ? f === '333' && !(steady < 4000 && steady != null) : fromTimes(a.id) ? !a.test(st) : fromRank(a.id) && ach[a.id] === run.sat && !a.test(st))) { delete ach[a.id]; xp -= a.xp; gold -= achGold(a); lost.push(a.id); }
+  st.gold = Math.max(spent, gold);   // what was bought stays bought
+  await db.batch([
+    db.prepare('UPDATE players SET st = ?2, ach = ?3, xp = ?4, avatar = ?5 WHERE id = ?1').bind(p.id, JSON.stringify(st), JSON.stringify(ach), Math.max(0, xp), JSON.stringify(unlockedLook(JSON.parse(p.avatar), ach, own))),
+    db.prepare('DELETE FROM runfx WHERE pid = ?1 AND rid = ?2').bind(p.id, rid)
+  ]);
+  return json({ gone: true, lost, player: await pub(db, p.id) });
+}
+/* the Store: one statement checks the gold and takes it, so two taps or two phones can never spend the same gold */
+async function buy(request, env) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  const b = await body(request), x = shopById(String(b && b.id || '')); if (!x) return json({ error: 'no_item' }, 400);
+  const st = statsOf(p);
+  await db.prepare("UPDATE players SET st = json_set(st, '$.gold', ?2, '$.lvGold', ?3) WHERE id = ?1 AND json_extract(st, '$.gold') IS NULL").bind(p.id, st.gold, st.lvGold).run();
+  const ins = await db.prepare("INSERT OR IGNORE INTO owned (pid, item, cost, at) SELECT ?1, ?2, ?3, ?4 WHERE (SELECT json_extract(st, '$.gold') FROM players WHERE id = ?1) - (SELECT COALESCE(SUM(cost), 0) FROM owned WHERE pid = ?1) >= ?3").bind(p.id, x.id, x.cost, Date.now()).run();
+  if (!ins.meta || !ins.meta.changes) return json({ error: (await ownedBy(db, p.id)).own[x.id] ? 'have_it' : 'no_gold', player: await pub(db, p.id) }, 400);
+  return json({ bought: x.id, player: await pub(db, p.id) });
 }
 const weekStart = now => { const d = new Date(now); const dow = (d.getUTCDay() + 6) % 7; d.setUTCHours(0, 0, 0, 0); d.setUTCDate(d.getUTCDate() - dow); return d.getTime(); };
 async function board(request, env, url) {
@@ -304,7 +383,7 @@ async function chalApi(request, env, op) {
     if (code.length !== 6 || !BOARD_FORMATS.includes(f)) return json({ error: 'bad_request' }, 400);
     const t = await db.prepare('SELECT f.b AS id, p.name FROM fcodes c JOIN friends f ON f.b = c.pid AND f.a = ?2 JOIN players p ON p.id = c.pid WHERE c.code = ?1').bind(code, p.id).first();
     if (!t) return json({ error: 'not_friends' }, 403);
-    const run = await db.prepare('SELECT ms + pen AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 ORDER BY ' + (b.which === 'last' ? 'at DESC' : 'ms + pen') + ' LIMIT 1').bind(p.id, f).first();
+    const run = await db.prepare('SELECT ms + pen AS ms FROM runs WHERE pid = ?1 AND f = ?2 AND ok = 1 ORDER BY ' + (b.which === 'last' ? 'at DESC, rowid DESC' : 'ms + pen') + ' LIMIT 1').bind(p.id, f).first();
     if (!run) return json({ error: 'no_time' }, 400);
     if ((await db.prepare('SELECT COUNT(*) AS n FROM chals WHERE a = ?1 AND b = ?2 AND res IN (0, 3) AND at > ?3').bind(p.id, t.id, chalAlive()).first()).n >= CHALS_OPEN) return json({ error: 'chal_full' }, 400);
     if (await hit(db, 'ch:' + p.id, CHALS_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
@@ -429,10 +508,13 @@ async function api(request, env, op, url) {
   if (op === 'me') {
     const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
     const res = (await db.prepare('SELECT c.f, c.res, q.name FROM chals c JOIN players q ON q.id = c.b WHERE c.a = ?1 AND c.res IN (1, 2) AND c.seen = 0 AND NOT EXISTS (SELECT 1 FROM fhide h WHERE h.a = c.b AND h.b = c.a) LIMIT 5').bind(p.id).all()).results || [];
-    return json({ player: pub(p), asks: (await db.prepare('SELECT COUNT(*) AS n FROM fasks WHERE b = ?1 AND st = 0').bind(p.id).first()).n, chals: (await db.prepare(CH_WAIT).bind(p.id, chalAlive()).first()).n, results: res.map(r => ({ f: r.f, name: r.name, beaten: r.res === 1 })) });
+    return json({ player: await pub(db, p.id), asks: (await db.prepare('SELECT COUNT(*) AS n FROM fasks WHERE b = ?1 AND st = 0').bind(p.id).first()).n, chals: (await db.prepare(CH_WAIT).bind(p.id, chalAlive()).first()).n, results: res.map(r => ({ f: r.f, name: r.name, beaten: r.res === 1 })) });
   }
   if (op === 'player/update' && request.method === 'POST') return updatePlayer(request, env);
   if (op === 'runs' && request.method === 'POST') return postRuns(request, env);
+  if (op === 'runs') return myRuns(request, env, url);
+  if (op === 'runs/delete' && request.method === 'POST') return deleteRun(request, env);
+  if (op === 'store/buy' && request.method === 'POST') return buy(request, env);
   if (op === 'board') return board(request, env, url);
   if (op === 'chals' || op.startsWith('chals/')) return chalApi(request, env, op.slice(6).replace(/^\//, ''));
   if (op === 'friends' || op.startsWith('friends/')) return friendsApi(request, env, op.slice(8).replace(/^\//, ''));

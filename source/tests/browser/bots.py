@@ -21,7 +21,7 @@ async def run(b, w, h):
     pads = await pg.evaluate("padL.getBoundingClientRect().top")
     ok('Play' in await txt('#raceBtn'), t + 'Play button'); await shot('idle')
     await pg.click('#raceBtn'); await pg.click('#pBot'); await pg.wait_for_timeout(200)
-    ok(await pg.locator('.bot').count() == 21 and await pg.locator('.bot.lk').count() == 18, t + '21 bots, 3 free for a guest'); await shot('sheet')
+    ok(await pg.locator('.bot').count() == 26 and await pg.locator('.bot.lk').count() == 23, t + '26 bots, 3 free for a guest'); await shot('sheet')
     await pg.evaluate("sheetBox.scrollTop = 1e5"); await pg.wait_for_timeout(100); await shot('sheet_end')
     await pg.click('[data-bot="14"]'); ok('Beat all 20 other bots' in await txt('#toast') and await pg.evaluate("curBot()") is None, t + 'locked boss says how to unlock it')
     lst = await txt('[data-bot="1"] .sk'); ok('Time to beat' in lst and 'Usually' in await txt('[data-bot="14"] .sk'), t + 'time to beat on the list: ' + ' '.join(lst.split()))
@@ -57,7 +57,7 @@ async def run(b, w, h):
     await pg.evaluate("(async () => { S.bot = 3; for (let i = 0; i < 9; i++) { T.state = 'ready'; start(); const m = T.race.ms - 300; T.t0 = performance.now() - m; stop(T.t0 + m); } reset(); await sync(); })()"); await pg.wait_for_timeout(300)
     ok(await pg.evaluate("botOpen(botById(4)) && allWins(3) === 9"), t + 'Quick Quinn unlocked by 10 runs')
     ok(await pg.evaluate("popQueue.some(p => p.title === 'New opponent: Quick Quinn') || pop.textContent.includes('Quick Quinn')"), t + 'new opponent pop-up')
-    await pg.evaluate("popQueue.length = 0"); await pg.evaluate("go('trophies')"); await pg.wait_for_timeout(500); ok('2 of 21' in await txt('#trBots'), t + 'Trophies shows bots beaten'); await pg.wait_for_timeout(3500); await shot('trophies')
+    await pg.evaluate("popQueue.length = 0"); await pg.evaluate("go('trophies')"); await pg.wait_for_timeout(500); ok('2 of 26' in await txt('#trBots'), t + 'Trophies shows bots beaten'); await pg.wait_for_timeout(3500); await shot('trophies')
     await pg.click('#trBots'); await pg.wait_for_timeout(200); ok('Beaten 9 times' in await txt('#sheetBox'), t + 'wins on the list'); await pg.click('[data-bot="4"]'); ok('Quick Quinn' in await txt('#raceBtn'), t + 'picking from Trophies goes to the timer')
     # guest again: the locked pick is not raced
     await pg.evaluate("switchTo('')"); await pg.wait_for_timeout(200); ok('Play' in await txt('#raceBtn'), t + 'a guest cannot race an unlocked-by-Emma bot'); await pg.evaluate("switchTo(PLAYERS[0].id)"); await pg.wait_for_timeout(400)

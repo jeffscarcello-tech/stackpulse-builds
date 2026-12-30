@@ -9,7 +9,7 @@ const setMe = pl => { if (pl && pl.id) { LS.set('stk_me_' + pl.id, pl); const p 
 const achById = id => ACH.find(a => a.id === id);
 const fixedLook = l => fixLook(JSON.parse(JSON.stringify(l || defaultLook())));
 const avatarHtml = (look, px) => '<span class="av" style="width:' + px + 'px;height:' + px + 'px">' + bustSVG(fixedLook(look), px) + '</span>';
-const ERR = { name_length: 'Names need 2 to 16 letters', name_chars: 'Use letters, numbers and spaces only', name_rude: 'Please pick a different name', locked: 'That item is still locked', slow_down: 'Too many tries. Please wait a bit.', bad_avatar: 'Something is wrong with that avatar', no_player: 'That player was not found' };
+const ERR = { name_length: 'Names need 2 to 16 letters', name_chars: 'Use letters, numbers and spaces only', name_rude: 'Please pick a different name', locked: 'That item is still locked', slow_down: 'Too many tries. Please wait a bit.', bad_avatar: 'Something is wrong with that avatar', no_player: 'That player was not found', no_gold: 'Not enough gold yet', have_it: 'You have that one already' };
 
 async function api(path, body, key) {
   const h = { 'Content-Type': 'application/json' };
@@ -38,10 +38,38 @@ $('who').onclick = () => { if (T.state !== 'running') playersSheet(); };
 $('plBtn').onclick = () => playersSheet();
 
 /* ---------- send runs to the server ---------- */
-let syncing = false, syncTimer = 0;
+let syncing = false, syncAgain = false, syncTimer = 0;
+/* Saved times deleted on this phone that the server still has to hear about: [{ p, rid, run }].
+   run: a cup, boss or challenge race that was never sent. It is sent first, so its result stands on the server as it does here. */
+const DELS = LS.get('stk_dels', []), saveDels = () => LS.set('stk_dels', DELS);
+const packRun = r => ({ rid: r.id, f: r.f, ms: r.ms, pen: r.pen ? 2000 : 0, dnf: !!r.dnf, at: r.at, day: dayOf(r.at), hr: new Date(r.at).getHours(), b: r.b, g: r.g, gh: r.gh, ch: r.ch });
+function deleteTime(r) {
+  if (T.last === r) { settleRun(r); T.last = null; }
+  TIMES = TIMES.filter(x => x.id !== r.id); saveTimes();
+  if (r.p) { DELS.push({ p: r.p, rid: r.id, run: !r.up && (r.g || r.ch) ? packRun(r) : undefined }); saveDels(); syncSoon(50); }   // also for one not marked sent: the server may have it when its answer got lost
+  toast(r.p && !navigator.onLine ? 'Time deleted here. It comes off the board when you’re online.' : 'Time deleted');
+}
+async function sendDels() {
+  for (const d of DELS.slice()) {
+    const p = PLAYERS.find(x => x.id === d.p);
+    try {
+      if (p) {
+        if (d.run) { await api('runs', { runs: [d.run] }, p.key); d.run = undefined; saveDels(); }
+        const j = await api('runs/delete', { rid: d.rid }, p.key); setMe(j.player);
+        const lost = (j.lost || []).filter(achById); if (lost.length) popQueue.push({ icon: '🗑', title: 'Time deleted', sub: 'It had earned ' + lost.map(id => achById(id).name).join(', ') + ', so ' + (lost.length === 1 ? 'that trophy is' : 'those trophies are') + ' locked again' });
+      }
+    } catch (e) { if (e.status !== 400 && e.status !== 401) throw e; }   // offline or busy: keep it for later
+    DELS.splice(DELS.indexOf(d), 1); saveDels();
+  }
+}
 function syncSoon(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(sync, ms == null ? 300 : ms); }
 async function sync() {
-  if (syncing || !navigator.onLine) return;
+  if (syncing) { syncAgain = true; return; }
+  if (!navigator.onLine) return;
+  if (DELS.length) {
+    syncing = true;
+    try { await sendDels(); renderWho(); paintRace(); showPops(); if ($('scr-trophies').classList.contains('on')) renderTrophies(); } catch (e) {} finally { syncing = false; }
+  }
   const p = activeP(); if (!p) return;
   const todo = TIMES.filter(r => r.p === p.id && !r.up && !(T.state === 'done' && r === T.last));
   if (!todo.length) return;
@@ -50,22 +78,22 @@ async function sync() {
   try {
     for (let i = 0; i < todo.length; i += 50) {
       const batch = todo.slice(i, i + 50);
-      const j = await api('runs', { runs: batch.map(r => { return { rid: r.id, f: r.f, ms: r.ms, pen: r.pen ? 2000 : 0, dnf: !!r.dnf, at: r.at, day: dayOf(r.at), hr: new Date(r.at).getHours(), b: r.b, g: r.g, gh: r.gh, ch: r.ch }; }) });
+      const j = await api('runs', { runs: batch.map(packRun) });
       for (const r of batch) r.up = 1;
-      for (const o of j.runs || []) if (o.race && o.race.first) { const b = botById(o.race.b); popQueue.push({ icon: '🏆', title: 'You beat ' + b.name + '!', sub: 'First win against ' + b.name + ' · +' + botXp(b) + ' XP' }); }
-      if ((j.runs || []).some(o => o.daily)) popQueue.push({ icon: '📅', title: 'Daily challenge done!', sub: '+' + XP_DAILY + ' XP · a new one comes tomorrow' });
+      for (const o of j.runs || []) if (o.race && o.race.first) { const b = botById(o.race.b); popQueue.push({ icon: '🏆', title: 'You beat ' + b.name + '!', sub: 'First win against ' + b.name + ' · +' + botXp(b, true) + ' XP, +' + botGold(b, true) + ' gold' }); }
+      for (const o of j.runs || []) if (o.daily) popQueue.push({ icon: '📅', title: o.daily.more ? 'Challenge done!' : 'Daily challenge done!', sub: '+' + o.daily.xp + ' XP, +' + o.daily.gold + ' gold · a new one is ready' });
       saveTimes(); setMe(j.player);
       const got = (j.earned || []).filter(achById);
-      if (got.length > 2) popQueue.push({ icon: '🏅', title: got.length + ' new trophies!', sub: got.map(id => achById(id).name).join(', ') + ' · +' + got.reduce((a, id) => a + achById(id).xp, 0) + ' XP' });
-      else for (const id of got) popQueue.push({ icon: achById(id) ? achById(id).icon : '🏅', title: 'Trophy: ' + (achById(id) ? achById(id).name : id), sub: (achById(id) ? achById(id).desc : '') + ' · +' + (achById(id) ? achById(id).xp : 0) + ' XP' + unlockText(id) });
+      if (got.length > 2) popQueue.push({ icon: '🏅', title: got.length + ' new trophies!', sub: got.map(id => achById(id).name).join(', ') + ' · +' + got.reduce((a, id) => a + achById(id).xp, 0) + ' XP, +' + got.reduce((a, id) => a + achGold(achById(id)), 0) + ' gold' });
+      else for (const id of got) popQueue.push({ icon: achById(id) ? achById(id).icon : '🏅', title: 'Trophy: ' + (achById(id) ? achById(id).name : id), sub: (achById(id) ? achById(id).desc : '') + ' · +' + achById(id).xp + ' XP, +' + achGold(achById(id)) + ' gold' + unlockText(id) });
       for (const b of BOTS) if (b.ach && got.includes(b.ach)) popQueue.push({ icon: b.id === 14 ? '🐺' : '🤖', title: 'New opponent: ' + b.name, sub: b.title + ' is ready to race you' });
-      if (j.levelUp) popQueue.push({ icon: '⬆️', title: 'Level ' + j.levelUp + '!', sub: levelName(j.levelUp) + (newGear(old, j.levelUp).length ? ' · Unlocked: ' + newGear(old, j.levelUp).join(', ') : '') });
+      if (j.levelUp) popQueue.push({ icon: '⬆️', title: 'Level ' + j.levelUp + '!', sub: levelName(j.levelUp) + (j.levelGold ? ' · +' + j.levelGold + ' gold' : '') + (newGear(old, j.levelUp).length ? ' · Unlocked: ' + newGear(old, j.levelUp).join(', ') : '') });
     }
     renderWho(); paintRace(); showPops();
     if ($('scr-trophies').classList.contains('on')) renderTrophies();
   } catch (e) {
     if (e.status === 401) toast('This player could not be found on the server');
-  } finally { syncing = false; }
+  } finally { syncing = false; if (syncAgain) { syncAgain = false; syncSoon(); } }
 }
 window.addEventListener('online', () => syncSoon(500));
 setInterval(() => { if (T.state !== 'running') sync(); }, 60000);
@@ -181,17 +209,17 @@ const ED_ROWS = [
   ['freckles', 'Freckles', [[false, 'No'], [true, 'Yes']]]
 ];
 function editPlayer(p) {
-  const earned = p && meCache(p.id) ? meCache(p.id).ach : {};
+  const mc = p && meCache(p.id) || {}, earned = mc.ach || {}, own = (mc.st || {}).own || {};
   let look = fixedLook(p ? p.avatar : randomLook());
-  const isLocked = (k, v) => { const u = lockFor(k, v); return u && !earned[u.ach] ? u : null; };
-  const clearLocks = () => { for (const u of UNLOCKS) if (look[u.key] === u.value && !earned[u.ach]) look[u.key] = defaultLook()[u.key]; };
+  const isLocked = (k, v) => { const u = lockFor(k, v); if (u && !earned[u.ach]) return u; const x = SHOP.find(s => s.kind === 'look' && s.key === k && s.value === v); return x && !own[x.id] ? x : null; };
+  const clearLocks = () => { look = unlockedLook(look, earned, own); };
   clearLocks();
   openSheet('<h2>' + (p ? 'Edit ' + esc(p.name) : 'New player') + '</h2><div class="ed-prev" id="edPrev"></div>' +
     '<label for="edName">Name</label><input class="txt" id="edName" maxlength="16" autocomplete="off" value="' + esc(p ? p.name : '') + '" placeholder="First name or nickname">' +
     '<p class="muted" style="font-size:12px;margin-top:4px">Shown on the leaderboard. No last names, please. You pick who sees it under Board, Friends.</p>' +
     '<div class="sheetbtns" style="margin-top:8px"><button class="btn small" id="edRnd">🎲 Random look</button></div>' +
     ED_ROWS.map(([k, label, opts]) => '<div class="ed-row"><b>' + label + '</b><div class="opts">' + opts.map(o => '<button class="opt' + (o[2] ? ' sw' : '') + (isLocked(k, o[0]) ? ' lk' : '') + '" data-k="' + k + '" data-v="' + esc(JSON.stringify(o[0])) + '"' + (o[3] ? ' aria-label="' + esc(o[3]) + '"' : '') + '>' + o[1] + '</button>').join('') + '</div></div>').join('') +
-    '<div class="sheetbtns"><button class="btn" id="edNo">Cancel</button><button class="btn main" id="edGo">' + (p ? 'Save' : 'Create player') + '</button></div>' + (p ? '' : '<p class="muted" style="font-size:12px;margin-top:10px">Some colours and items are locked. Earn trophies to unlock them.</p>'),
+    '<div class="sheetbtns"><button class="btn" id="edNo">Cancel</button><button class="btn main" id="edGo">' + (p ? 'Save' : 'Create player') + '</button></div>' + (p ? '' : '<p class="muted" style="font-size:12px;margin-top:10px">Some colours and items are locked. Earn trophies to unlock them, or get them in the Store with gold.</p>'),
     box => {
       const paint = () => {
         $('edPrev').innerHTML = '<span class="av big">' + bustSVG(look, 110) + '</span>';
@@ -199,6 +227,7 @@ function editPlayer(p) {
       };
       box.querySelectorAll('.opt').forEach(b => b.onclick = () => {
         const k = b.dataset.k, v = JSON.parse(b.dataset.v), u = isLocked(k, v);
+        if (u && u.cost) { toast('🔒 ' + u.name + ' is in the Store for ' + u.cost + ' gold'); return; }
         if (u) { const a = achById(u.ach); toast('🔒 Unlock it: ' + (a ? a.name + ' (' + a.desc + ')' : 'earn a trophy')); return; }
         look[k] = v; paint();
       });
@@ -344,9 +373,9 @@ async function renderTrophies() {
     const n = Object.keys(me.ach || {}).length;
     el.innerHTML = '<div class="card"><div class="hero">' + avatarHtml(p.avatar, 84) + '<div style="flex:1;min-width:0"><h2>' + esc(p.name) + '</h2><div class="muted" style="font-weight:800">Level ' + me.level + ' · ' + levelName(me.level) + '</div>' +
       '<div class="xpbar"><i style="width:' + Math.round(100 * me.into / me.need) + '%"></i></div><div class="muted" style="font-size:12px">' + me.into + ' / ' + me.need + ' XP to level ' + (me.level + 1) + '</div></div></div>' +
-      '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + (me.st.streak || 0) + '🔥</b><span>Day streak</span></div><div class="stat"><b>' + (me.st.runs || 0) + '</b><span>Runs</span></div><div class="stat"><b>' + n + '/' + ACH.length + '</b><span>Trophies</span></div></div><button class="btn" id="trBots" style="width:100%;margin-top:10px">🤖 Bots beaten: ' + botsBeaten(me.st || {}) + ' of ' + BOTS.length + '</button><button class="btn" id="trGear" style="width:100%;margin-top:10px">🎨 My cups, table and dance</button></div>' +
+      '<div class="stats" style="margin-top:12px"><div class="stat"><b>' + (me.st.streak || 0) + '🔥</b><span>Day streak</span></div><div class="stat"><b>' + (me.st.runs || 0) + '</b><span>Runs</span></div><div class="stat"><b>' + n + '/' + ACH.length + '</b><span>Trophies</span></div></div><button class="btn" id="trBots" style="width:100%;margin-top:10px">🤖 Bots beaten: ' + botsBeaten(me.st || {}) + ' of ' + BOTS.length + '</button><button class="btn" id="trGear" style="width:100%;margin-top:10px">🎨 My cups, table and dance</button><button class="btn" id="trStore" style="width:100%;margin-top:10px">🛍️ Store · ' + (me.gold || 0).toLocaleString() + ' ' + COIN + '</button></div>' + shelfCard(me.st || {}) +
       achList(me.ach || {}, me.st || {});
-    $('trBots').onclick = botSheet; $('trGear').onclick = gearSheet;
+    $('trBots').onclick = botSheet; $('trGear').onclick = gearSheet; $('trStore').onclick = () => storeSheet();
   };
   draw(meCache(p.id));
   if (navigator.onLine) { try { const j = await api('me'); setMe(j.player); if ($('scr-trophies').classList.contains('on') && activeP() === p) draw(j.player); } catch (e) {} }
@@ -355,8 +384,8 @@ function achList(ach, st) {
   const got = ACH.filter(a => ach[a.id]).sort((a, b) => ach[b.id] - ach[a.id]), left = ACH.filter(a => !ach[a.id]);
   const unl = id => { const u = UNLOCKS.filter(x => x.ach === id); return u.length ? '<br>🎁 Unlocks ' + u.map(x => x.key === 'hairColor' ? HAIRC[x.value][0].toLowerCase() + ' hair' : (x.key === 'glasses' ? GLASS_STYLES : x.key === 'acc' ? ACC_STYLES : TOP_STYLES).find(o => o[0] === x.value)[1].toLowerCase()).join(', ') : ''; };
   const opp = id => BOTS.filter(b => b.ach === id).map(b => '<br>🤖 Unlocks ' + esc(b.name)).join('');
-  return '<h3>Earned</h3><div class="card">' + (got.length ? got.map(a => '<div class="ach"><div class="ai">' + a.icon + '</div><div class="at"><b>' + esc(a.name) + '</b><small>' + esc(a.desc) + ' · ' + new Date(ach[a.id]).toLocaleDateString() + unl(a.id) + opp(a.id) + '</small></div><div class="px">+' + a.xp + ' XP</div></div>').join('') : '<div class="empty">None yet. Finish a run to earn your first!</div>') + '</div>' +
-    '<h3>Still to earn</h3><div class="card">' + left.map(a => { const pr = a.prog(st || {}); return '<div class="ach lock"><div class="ai">' + a.icon + '</div><div class="at"><b>🔒 ' + esc(a.name) + '</b><small>' + esc(a.desc) + unl(a.id) + opp(a.id) + '</small>' + (pr[1] > 1 ? '<div class="prog"><i style="width:' + Math.round(100 * pr[0] / pr[1]) + '%"></i></div><small>' + pr[0] + ' / ' + pr[1] + '</small>' : '') + '</div><div class="px">+' + a.xp + ' XP</div></div>'; }).join('') + '</div>';
+  return '<h3>Earned</h3><div class="card">' + (got.length ? got.map(a => '<div class="ach"><div class="ai">' + a.icon + '</div><div class="at"><b>' + esc(a.name) + '</b><small>' + esc(a.desc) + ' · ' + new Date(ach[a.id]).toLocaleDateString() + unl(a.id) + opp(a.id) + '</small></div><div class="px">+' + a.xp + ' XP<br>+' + achGold(a) + ' ' + COIN + '</div></div>').join('') : '<div class="empty">None yet. Finish a run to earn your first!</div>') + '</div>' +
+    '<h3>Still to earn</h3><div class="card">' + left.map(a => { const pr = a.prog(st || {}); return '<div class="ach lock"><div class="ai">' + a.icon + '</div><div class="at"><b>🔒 ' + esc(a.name) + '</b><small>' + esc(a.desc) + unl(a.id) + opp(a.id) + '</small>' + (pr[1] > 1 ? '<div class="prog"><i style="width:' + Math.round(100 * pr[0] / pr[1]) + '%"></i></div><small>' + pr[0] + ' / ' + pr[1] + '</small>' : '') + '</div><div class="px">+' + a.xp + ' XP<br>+' + achGold(a) + ' ' + COIN + '</div></div>'; }).join('') + '</div>';
 }
 
 /* ---------- boot ---------- */
@@ -371,4 +400,4 @@ const firstTime = needsWelcome();   // decided before anything below is saved
 })();
 { const M = mode(), r = M && mine().filter(x => M.g ? x.g && x.g.id === M.g.id : x.ch && x.ch === M.id).pop(); if (r) settleRun(r); }   // closed on a finished run: count it
 setState('idle'); renderTimerInfo(); renderWho(); wake(); syncSoon(1500); setTimeout(checkAsks, 1200);
-window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, friendOne, checkAsks, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, welcomeOn: () => welcomeOn };
+window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, friendOne, checkAsks, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, playSheet, storeSheet, itemSheet, deleteTime, dailyNow, dels: () => DELS, welcomeOn: () => welcomeOn };

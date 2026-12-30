@@ -10,9 +10,9 @@ var HAIR_STYLES = [['short','Short'],['spiky','Spiky'],['buzz','Buzz'],['bald','
 var BOY_ONLY = ['mohawk','undercut','flattop','mullet','quiff'];
 var BODIES = [['girl','Girl'],['boy','Boy']];
 var BOY_HAIR = ['short','spiky','buzz','bald','curly','quiff','messy','afro','mohawk','undercut','sidepart','flattop','mullet','dreads','pixie','wavy'];
-var GLASS_STYLES = [['none','None'],['round','Round'],['square','Square'],['cat','Cat-eye'],['sun','Shades'],['heart','Hearts']];
-var ACC_STYLES = [['none','None'],['cap','Cap'],['beanie','Beanie'],['headband','Headband'],['bow','Bow'],['phones','Headphones'],['crown','Crown']];
-var TOP_STYLES = [['tee','T-shirt'],['hoodie','Hoodie'],['jersey','Jersey']];
+var GLASS_STYLES = [['none','None'],['round','Round'],['square','Square'],['cat','Cat-eye'],['sun','Shades'],['heart','Hearts'],['goggles','Ski goggles'],['star','Stars']];
+var ACC_STYLES = [['none','None'],['cap','Cap'],['beanie','Beanie'],['headband','Headband'],['bow','Bow'],['phones','Headphones'],['crown','Crown'],['party','Party hat'],['catears','Cat ears'],['propeller','Propeller cap'],['pirate','Pirate hat'],['wizard','Wizard hat'],['unicorn','Unicorn'],['halo','Halo']];
+var TOP_STYLES = [['tee','T-shirt'],['hoodie','Hoodie'],['jersey','Jersey'],['stripe','Stripes'],['tux','Tuxedo']];
 var BOTTOM_STYLES = [['pants','Pants'],['shorts','Shorts'],['skirt','Skirt']];
 var HEIGHTS = [['short','Short',0.9],['average','Average',1],['tall','Tall',1.1]];
 
@@ -240,6 +240,32 @@ function accParts(kind, col, view) {
       PN('M-37,-150 C-38,-206 38,-206 37,-150', 'none', ' stroke="' + col + '" stroke-width="5.2" stroke-linecap="round"') +
       E(-37, -148, 7.5, 12, col, 2.4) + E(37, -148, 7.5, 12, col, 2.4) + E(-37, -148, 3, 6, d, 0) + E(37, -148, 3, 6, d, 0);
   }
+  if (kind === 'party') {
+    return P('M-21,-176 L2,-211 L23,-174 C10,-181 -8,-182 -21,-176 Z', col, 2.2) + PN('M-10,-188 L13,-181 M-3,-199 L16,-190', 'none', ' stroke="' + l + '" stroke-width="4" stroke-linecap="round"') + C(2, -208, 5, '#ffd23f', 2);
+  }
+  if (kind === 'catears') {
+    var ear = function (s) { return P('M' + s * 34 + ',-168 L' + s * 32 + ',-209 L' + s * 8 + ',-188 Z', col, 2.4) + PN('M' + s * 29 + ',-177 L' + s * 28.5 + ',-199 L' + s * 16 + ',-187 Z', '#ffb3d1'); };
+    return ear(-1) + ear(1) + PN('M-35,-166 C-22,-192 22,-192 35,-166', 'none', ' stroke="' + INK + '" stroke-width="6" stroke-linecap="round"') + PN('M-35,-166 C-22,-192 22,-192 35,-166', 'none', ' stroke="' + col + '" stroke-width="2.6" stroke-linecap="round"');
+  }
+  if (kind === 'propeller') {
+    return P('M-35,-162 C-36,-200 36,-200 35,-162 C20,-168 -20,-168 -35,-162 Z', col) + PN('M-12,-190 C-15,-182 -15,-174 -13,-167 L13,-167 C15,-174 15,-182 12,-190 C5,-193 -5,-193 -12,-190 Z', '#ffd23f') + TL(0, -190, 0, -203, 2.6, '#9aa0b4') +
+      E(-13, -204, 13, 4.2, '#ff4fa3', 2) + E(13, -204, 13, 4.2, '#2f7bff', 2) + C(0, -204, 3.2, '#ffffff', 1.8);
+  }
+  if (kind === 'pirate') {
+    return P('M-42,-164 C-46,-186 -24,-190 -16,-204 C-8,-212 8,-212 16,-204 C24,-190 46,-186 42,-164 C24,-176 -24,-176 -42,-164 Z', '#26242f', 2.6) + PN('M-39,-168 C-22,-179 22,-179 39,-168', 'none', ' stroke="' + col + '" stroke-width="3.4" stroke-linecap="round"') +
+      PN('M-9,-182 L9,-190 M9,-182 L-9,-190', 'none', ' stroke="#ffffff" stroke-width="3" stroke-linecap="round"') + C(0, -192, 6, '#ffffff', 1.6) + C(-2.2, -192, 1.5, INK, 0) + C(2.2, -192, 1.5, INK, 0);
+  }
+  if (kind === 'wizard') {
+    return P('M-24,-170 C-16,-186 -12,-200 14,-212 C8,-200 16,-186 24,-170 Z', col) + E(0, -167, 43, 8.5, col, 2.4) + PN('M-24,-173 C-10,-167 10,-167 24,-173', 'none', ' stroke="' + d + '" stroke-width="5"') +
+      PN('M0,-196 l2.2,4.6 5,.6 -3.7,3.4 1,5 -4.5,-2.5 -4.5,2.5 1,-5 -3.7,-3.4 5,-.6 Z', '#ffd23f');
+  }
+  if (kind === 'unicorn') {
+    return P('M-8,-178 L2,-212 L10,-177 C5,-173 -3,-173 -8,-178 Z', '#fff3c4', 2.2) + PN('M-5,-186 L8,-183 M-2,-196 L6,-193', 'none', ' stroke="#ffb31a" stroke-width="2.6" stroke-linecap="round"') + PN('M-35,-160 C-22,-180 22,-180 35,-160', 'none', ' stroke="' + INK + '" stroke-width="8" stroke-linecap="round"') + PN('M-35,-160 C-22,-180 22,-180 35,-160', 'none', ' stroke="' + col + '" stroke-width="4.2" stroke-linecap="round"') +
+      C(-20, -174, 5, '#ff8fc2', 1.8) + C(20, -174, 5, '#8fd3ff', 1.8);
+  }
+  if (kind === 'halo') {
+    return '<ellipse cx="0" cy="-203" rx="25" ry="6" fill="none" stroke="' + INK + '" stroke-width="8"/><ellipse cx="0" cy="-203" rx="25" ry="6" fill="none" stroke="#ffd23f" stroke-width="4.4"/><path d="M-15,-206 C-8,-208 0,-208 5,-208" fill="none" stroke="#fff8d6" stroke-width="1.8" stroke-linecap="round"/>';
+  }
   return '';
 }
 
@@ -262,6 +288,11 @@ function glassesMarkup(kind) {
   } else if (kind === 'heart') {
     var h = 'M0,8 C-14,-2 -14,-13 -6,-13 C-2.5,-13 0,-10 0,-8.5 C0,-10 2.5,-13 6,-13 C14,-13 14,-2 0,8 Z';
     s = '<g transform="translate(-13,' + (ey + 0.5) + ') scale(1.12)"><path d="' + h + '" fill="#ff4fa3" fill-opacity=".62" stroke="' + INK + '" stroke-width="2.4" stroke-linejoin="round"/></g><g transform="translate(13,' + (ey + 0.5) + ') scale(1.12)"><path d="' + h + '" fill="#ff4fa3" fill-opacity=".62" stroke="' + INK + '" stroke-width="2.4" stroke-linejoin="round"/></g><path d="M-3,' + (ey - 5) + ' Q0,' + (ey - 8) + ' 3,' + (ey - 5) + '" stroke="' + INK + '" stroke-width="2.4" fill="none"/>';
+  } else if (kind === 'goggles') {
+    s = '<path d="M-34,' + (ey - 2) + ' H34" stroke="' + INK + '" stroke-width="9"/><path d="M-34,' + (ey - 2) + ' H34" stroke="#ff4fa3" stroke-width="5"/>' + R(-27, ey - 12, 54, 23, 10, '#ffffff', 2.4) + R(-23, ey - 8.5, 46, 16, 7, '#ff9f1c', 1.8) + '<path d="M-16,' + (ey + 4) + ' L-8,' + (ey - 5) + ' M-8,' + (ey + 4) + ' L-3,' + (ey - 2) + '" stroke="#fff3c4" stroke-width="3" stroke-linecap="round"/>';
+  } else if (kind === 'star') {
+    var st = 'M0,-14 L4.2,-5 L14,-4.2 L6.6,2.4 L8.8,12 L0,6.8 L-8.8,12 L-6.6,2.4 L-14,-4.2 L-4.2,-5 Z';
+    for (var q = -1; q <= 1; q += 2) s += '<g transform="translate(' + q * 14 + ',' + ey + ')"><path d="' + st + '" fill="#ffd23f" fill-opacity=".72" stroke="' + INK + '" stroke-width="2.4" stroke-linejoin="round"/></g>';
   }
   return s;
 }
@@ -347,6 +378,12 @@ function charMarkup(look, view, o) {
     s += PN('M-26,-92 H26', 'none', ' stroke="#ffffff" stroke-width="5"') + PN('M-26,-82 H26', 'none', ' stroke="#ffffff" stroke-width="2.4"');
     if (front) s += P('M-10,-124 L0,-111 L10,-124', skin, 2);
     else s += '<text x="0" y="-97" text-anchor="middle" font-family="Erica One, Impact, sans-serif" font-size="25" fill="#ffffff" stroke="' + INK + '" stroke-width="1.6" paint-order="stroke">' + (look.num || 7) + '</text>';
+  }
+  else if (look.top === 'stripe') {
+    s += PN('M' + (3 - tw) + ',-106 H' + (tw - 3) + ' M' + (2 - tw) + ',-92 H' + (tw - 2) + ' M' + (2 - tw) + ',-78 H' + (tw - 2), 'none', ' stroke="#ffffff" stroke-width="6"');
+    if (front) s += P('M-9,-124 C-6,-114 6,-114 9,-124', skin, 2);
+  } else if (look.top === 'tux') {
+    if (front) s += P('M-12,-124 L0,-84 L12,-124 Z', '#ffffff', 2) + P('M-13,-124 L-21,-112 L-2,-84 Z', topD, 1.8) + P('M13,-124 L21,-112 L2,-84 Z', topD, 1.8) + P('M0,-115 L-10,-121 L-10,-109 Z', '#e5242f', 1.8) + P('M0,-115 L10,-121 L10,-109 Z', '#e5242f', 1.8) + C(0, -101, 1.6, INK, 0) + C(0, -94, 1.6, INK, 0);
   }
   if (wearBag && front) s += bagStraps(bagCol);
 
