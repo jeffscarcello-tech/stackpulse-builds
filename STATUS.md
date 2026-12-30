@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261229a (v0.16) | l10 (deployed Dec 29) |
-| Live | https://stackpulse.shotpulse.app | stk-20261228f (v0.15) | l9 (deployed Dec 28) |
+| Live | https://stackpulse.shotpulse.app | stk-20261229a (v0.16) | l10 (deployed Dec 29) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -30,12 +30,11 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.13 (stk-20261228d, loader l8, live Dec 28 as part of v0.14): friends, second round (Jeff's ask). A typed code now only ASKS; the other player says yes (number on the Board tab, tip on the timer), so a passed-on code or a removed friend can't get in. "Who sees me" on the Friends board: an On/Off per friend for "Can see my scores", and one for the Everyone board. Friends can race on runs, XP, trophies and bots beaten as well as times, and tapping a friend compares the two side by side. A refusal or a hidden friend is never announced to the other child. Friends made before v0.13 stay friends with scores showing. Going live: loader l8 on `stackpulse` FIRST, then live/ files (with an older loader the new screens get errors).
 - v0.14 (stk-20261228e, same loader l8 as v0.13, live Dec 28 with Jeff's yes): Jeff's ask: the bot is drawn stacking its cups live during a race (source/botscene.js), and the exact time to beat shows on the opponent list, before the start and during the race.
 - v0.15 (stk-20261228f, loader l9, live Dec 28 with Jeff's yes): Turbo Tess unlocks with 5 bot wins in a row (Hot streak trophy) instead of a 3-day streak; anyone who has the 3-day streak trophy keeps her. Every race's time to beat is at least 2% different from the last one, and opening the bot list gives new times.
-- v0.16 (stk-20261229a, loader l10, TEST SITE ONLY, waiting for Jeff's yes): Jeff's ask: 7 more medium to medium-hard bots (21 in all, ids 15 to 21) with slower or harder unlocks: 50 runs, 100 runs, 25 race wins, 10 wins in a row, a win in all 5 patterns, 3 wins by under half a second, 12 different bots beaten. 4 new trophies (47 in all). Alpha Rizzler now needs the other 20 beaten; anyone who already unlocked him keeps him. Wins per pattern and close wins count from this version on. Going live: loader l10 on `stackpulse` FIRST, then live/ files.
+- v0.16 (stk-20261229a, loader l10, live Dec 29 with Jeff's yes): Jeff's ask: 7 more medium to medium-hard bots (21 in all, ids 15 to 21) with slower or harder unlocks: 50 runs, 100 runs, 25 race wins, 10 wins in a row, a win in all 5 patterns, 3 wins by under half a second, 12 different bots beaten. 4 new trophies (47 in all). Alpha Rizzler now needs the other 20 beaten; anyone who already unlocked him keeps him. Wins per pattern and close wins count from this version on.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
-- Say yes to put v0.16 (7 more bots) live.
 - Try friends with two real phones and a bot race on a real phone (both live since Dec 28, v0.14).
 - Race the bots on a real phone and say if any feel too easy or too hard.
 - (Done Dec 14) Repo public, webhook added by Jeff.
