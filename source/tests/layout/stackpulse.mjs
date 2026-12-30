@@ -29,9 +29,11 @@ async function open({ ua, hash = '', noSeed } = {}) {
     const nm = i => HARD ? 'Wwwwwwwwwwwwwww' + i % 10 : ['Ben', 'Olivia', 'Emma', 'Noah', 'Ava'][i % 5];
     if (u.pathname.endsWith('/health')) return j({ build: u.searchParams.get('b') || 'x', label: '9.99' });
     if (u.pathname.endsWith('/me')) return j({ player: { id: 'a'.repeat(32), name: NAME, avatar: look, xp: HARD ? 1234567 : 460, level: HARD ? 154 : 2, into: HARD ? 15499 : 260, need: HARD ? 15500 : 300, st: { runs: HARD ? 123456 : 42, streak: HARD ? 1234 : 3, bestStreak: 3, days: 4, pbs: 2 }, ach: HARD ? await page.evaluate(() => Object.fromEntries(ACH.map(a => [a.id, Date.now()]))) : { first_run: Date.now(), runs_10: Date.now() } } });
-    if (u.searchParams.has('by')) return j({ rows: Array.from({ length: HARD ? 50 : 5 }, (_, i) => ({ rank: i + 1, me: i === 2, code: 'ABCDE' + i % 10, name: nm(i), avatar: look, level: HARD ? 154 : i + 1, n: HARD ? 1234567 - i : 9 - i })), mine: null, players: HARD ? 101 : 5 });
+    if (u.searchParams.has('by') && u.searchParams.get('by') !== 'surv') return j({ rows: Array.from({ length: HARD ? 50 : 5 }, (_, i) => ({ rank: i + 1, me: i === 2, code: 'ABCDE' + i % 10, name: nm(i), avatar: look, level: HARD ? 154 : i + 1, n: HARD ? 1234567 - i : 9 - i })), mine: null, players: HARD ? 101 : 5 });
     if (u.pathname.endsWith('/friends/one')) { const x = i => ({ name: nm(i), avatar: look, level: HARD ? 154 : 3 + i, streak: HARD ? 1234 : i, runs: HARD ? 123456 : 42 + i, week: HARD ? 12345 : 7, trophies: HARD ? 43 : 9 - i, bots: HARD ? 14 : i, best: HARD ? { '333': 599999, '363': 599999, '66': 599998, '1101': 599999, cyc: 599999 } : { '333': 4000 + i, cyc: 18000 }, latest: ['scyc_12', 'pb_25', 'all3'] }); return j({ me: x(0), them: x(1) }); }
     if (u.pathname.endsWith('/board')) return j({ rows: Array.from({ length: HARD ? 50 : 5 }, (_, i) => ({ rank: i + 1, me: !HARD && i === 2, name: nm(i), avatar: look, level: HARD ? 154 : i + 1, ms: HARD ? 590000 + i * 7 : 1890 + i * 321 })), mine: { rank: HARD ? 12345 : 3, ms: HARD ? 599999 : 2532 }, players: HARD ? 12345 : 5 });
+    if (u.searchParams.get('by') === 'surv') return j({ rows: Array.from({ length: HARD ? 50 : 5 }, (_, i) => ({ rank: i + 1, me: !HARD && i === 2, name: nm(i), avatar: look, level: HARD ? 154 : i + 1, n: HARD ? 1234 - i : 9 - i })), mine: { rank: HARD ? 12345 : 3, n: 7 }, players: HARD ? 12345 : 5 });
+    if (u.pathname.includes('/chals')) return j({ waiting: Array.from({ length: HARD ? 3 : 1 }, (_, i) => ({ id: 'ab' + i, f: '1101', ms: HARD ? 599999 : 4321, left: 3 - i, name: nm(i), avatar: look, gear: { cups: 'galaxy', table: 'wood' } })), sent: [0, 1, 2].map(i => ({ f: 'cyc', ms: HARD ? 599999 : 9876, name: nm(i), res: i })) });
     if (u.pathname.includes('/friends')) return j({ code: 'WMQWMW', everyone: true, friends: Array.from({ length: HARD ? 12 : 2 }, (_, i) => ({ name: nm(i), avatar: look, level: HARD ? 154 : 3, code: 'ABCDE' + i % 10, sees: i !== 1 })), asks: Array.from({ length: HARD ? 3 : 1 }, (_, i) => ({ name: nm(i + 2), avatar: look, code: 'BCDEF' + i })), sent: [{ name: nm(4), code: 'CDEFG2' }] });
     return j({ player: null });
   });
@@ -39,7 +41,9 @@ async function open({ ua, hash = '', noSeed } = {}) {
   await page.goto(U + hash); await page.waitForTimeout(700); return page;
 }
 /* back to a known place from anywhere, then the screen */
-const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardBy = 'time'; boardRange = 'week'; S.bot = 0; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
+const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardBy = 'time'; boardRange = 'week'; S.bot = 0; S.mode = null; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
+const M = m => `setMode(${m}); setState('idle');`, HOLD = "setState('ready'); padL.classList.add('down'); padR.classList.add('down');";
+const won = (f, m, more = '') => on('timer', `${M(m)} (() => { const keep = TIMES.slice(); start(); const m = T.race.ms - 20; T.t0 = performance.now() - m; stop(T.t0 + m); ${more}; TIMES = keep; saveTimes(); clearTimeout(syncTimer); })()`, f);
 const on = (s, code, f) => async p => { await base(s, f)(p); await p.evaluate(code); await p.waitForTimeout(350); };
 /* a finished run without waiting for it (nothing is saved for later screens) */
 const done = (ms, f, more = '') => on('timer', `(() => { const keep = TIMES.slice(); S.fmt = '${f}'; T.state = 'ready'; setState('ready'); start(); T.t0 = performance.now() - ${ms}; stop(T.t0 + ${ms}); ${more}; TIMES = keep; saveTimes(); clearTimeout(syncTimer); })()`, f);
@@ -60,13 +64,33 @@ let screens = [
   { name: 'Timer with a bot', go: on('timer', "S.bot = 3; paintRace()", '333') },
   { name: 'Timer ready with a bot', go: on('timer', "S.bot = 2; setState('ready'); padL.classList.add('down'); padR.classList.add('down')", '1101') },
   { name: 'Timer racing', go: on('timer', "S.bot = 2; T.state='ready'; start(); cancelAnimationFrame(T.raf); T.race.drop = 900; raceTick((T.race.ms - 900) / 2 + 100); showTime('12.34')", '66') },
-  { name: 'Timer racing, bot done', go: on('timer', "S.bot = 1; T.state='ready'; start(); cancelAnimationFrame(T.raf); T.race.bot = botById(12); $('raceFill').remove(); paintRace(); raceTick(T.race.ms + 5); showTime('42.34')", 'cyc') },
+  { name: 'Timer racing, bot done', go: on('timer', "S.bot = 1; T.state='ready'; start(); cancelAnimationFrame(T.raf); T.race.foe = foeBot(botById(12), T.race); $('raceFill').remove(); paintRace(); raceTick(T.race.ms + 5); showTime('42.34')", 'cyc') },
   { name: 'Finished race won', go: done(1500, '1101', "T.last.b = 12; T.last.id = 'laya1'; showLast()") },
   { name: 'Finished race lost', go: done(98765, 'cyc', "T.last.b = 12; T.last.id = 'laya1'; showLast()") },
   { name: 'Finished race DNF', go: done(9876, '66', "T.last.b = 12; document.getElementById('dnfBtn').click()") },
   { name: 'Finished race too fast', go: done(500, '66', "T.last.b = 14; showLast()") },
   { name: 'Opponents', go: on('timer', 'S.bot = 1; botSheet()', 'cyc') },
   { name: 'Opponents bottom', go: on('timer', "S.bot = 1; botSheet(); document.getElementById('sheetBox').scrollTop = 1e5", 'cyc') },
+  /* games */
+  { name: 'Play', go: on('timer', 'playSheet()') }, { name: 'Play bottom', go: on('timer', "S.bot = 1; playSheet(); document.getElementById('sheetBox').scrollTop = 1e5") },
+  { name: 'Play cups', go: on('timer', 'cupSheet()') }, { name: 'Play bosses', go: on('timer', 'bossSheet()') }, { name: 'Play survival', go: on('timer', 'survSheet()', 'cyc') },
+  { name: 'Play gear', go: on('timer', 'gearSheet()') }, { name: 'Play gear bottom', go: on('timer', "gearSheet(); document.getElementById('sheetBox').scrollTop = 1e5") },
+  { name: 'Timer daily', go: on('timer', M("{ k: 'daily', day: dayOf(Date.now()) }")) },
+  { name: 'Timer ghost', go: on('timer', M("{ k: 'ghost' }"), '1101') }, { name: 'Timer ghost on Practice', go: on('timer', M("{ k: 'ghost' }"), 'free') },
+  { name: 'Timer cup', go: on('timer', M("{ k: 'cup', g: Object.assign(newGame('cup', 'silver', 'abcd', '66'), { w: 1 }) }"), '66') },
+  { name: 'Timer cup ready', go: on('timer', M("{ k: 'cup', g: Object.assign(newGame('cup', 'bronze', 'abcd', '1101'), { w: 2 }) }") + HOLD, '1101') },
+  { name: 'Timer boss', go: on('timer', M("{ k: 'boss', g: newGame('boss', 12, 'abcd', 'cyc') }"), 'cyc') },
+  { name: 'Timer boss ready', go: on('timer', M("{ k: 'boss', g: Object.assign(newGame('boss', 14, 'abcd', 'cyc'), { w: 1 }) }") + HOLD, 'cyc') },
+  { name: 'Timer survival ready', go: on('timer', M("{ k: 'surv', rec: 0, g: Object.assign(newGame('surv', 0, 'abcd', 'cyc'), { w: 11 }) }") + HOLD, 'cyc') },
+  { name: 'Timer challenge', go: on('timer', M(`{ k: 'chal', id: 'ab', f: '66', ms: ${HARD ? 599999 : 4321}, n: '${NAME}', look: defaultLook(), gear: {}, left: 3 }`), '66') },
+  { name: 'Timer challenge ready', go: on('timer', M(`{ k: 'chal', id: 'ab', f: '66', ms: ${HARD ? 599999 : 4321}, n: '${NAME}', look: defaultLook(), gear: {}, left: 2 }`) + HOLD, '66') },
+  { name: 'Finished cup race', go: won('66', "{ k: 'cup', g: Object.assign(newGame('cup', 'silver', 'abcd', '66'), { w: 1 }) }") },
+  { name: 'Finished cup won', go: won('66', "{ k: 'cup', g: Object.assign(newGame('cup', 'silver', 'abcd', '66'), { w: 3 }) }", 'danceEnd()') },
+  { name: 'Finished boss', go: won('cyc', "{ k: 'boss', g: newGame('boss', 12, 'abcd', 'cyc') }", 'danceEnd()') },
+  { name: 'Finished survival', go: won('cyc', "{ k: 'surv', rec: 0, g: Object.assign(newGame('surv', 0, 'abcd', 'cyc'), { w: 11 }) }", "document.getElementById('dnfBtn').click()") },
+  { name: 'Finished challenge', go: won('66', `{ k: 'chal', id: 'ab', f: '66', ms: ${HARD ? 599999 : 4321}, n: '${NAME}', look: defaultLook(), gear: {}, left: 3 }`, "document.getElementById('dnfBtn').click()") },
+  { name: 'Play leave', go: on('timer', M("{ k: 'cup', g: Object.assign(newGame('cup', 'silver', 'abcd', '66'), { w: 1 }) }") + "pickFmt('333')", '66') },
+  { name: 'Board survival', go: on('board', "boardBy='surv'; renderBoard()", 'cyc') },
   { name: 'Update banner on timer', go: on('timer', "document.getElementById('upd').classList.add('on')", '66') },
   { name: 'Update banner on settings', go: on('settings', "document.getElementById('upd').classList.add('on')") },
   { name: 'Trophy pop-up', go: on('timer', `(() => { const e = document.getElementById('pop'); e.innerHTML = '<span class="pi">🏅</span><span><b>${HARD ? '5 new trophies!' : 'Trophy: First stack'}</b><small>${HARD ? 'First stack, Warming up, Stacker, 3-3-3, 3-3-3 under 5 · +250 XP' : 'Finish your first timed run · +25 XP'}</small></span>'; e.classList.add('on'); })()`, '66') },
@@ -90,6 +114,8 @@ if (!EMPTY) screens.push(
   { name: 'Save or move player', go: on('timer', 'movePlayer(PLAYERS[0])') },
   { name: 'Save or move, code shown', go: on('timer', "movePlayer(PLAYERS[0]); document.getElementById('mvCode').click(); PLAYERS[0].backedUp = 0") },
   { name: 'Remove player', go: on('timer', 'removePlayer(PLAYERS[0])') },
+  { name: 'Play friend challenges', go: on('timer', 'chalSheet()') }, { name: 'Play friend challenges bottom', go: on('timer', "chalSheet().then(() => { document.getElementById('sheetBox').scrollTop = 1e5; })") },
+  { name: 'Play who', go: on('timer', 'chalWho()') }, { name: 'Play send', go: on('timer', "chalSend({ code: 'ABCDE1', name: '" + NAME + "' })") },
   { name: 'Friends', go: on('board', 'friendsSheet()') },
   { name: 'Friends, who sees me', go: on('board', "friendsSheet('', 'who')") },
   { name: 'Friends bottom', go: on('board', "friendsSheet().then(() => { document.getElementById('sheetBox').scrollTop = 1e5; })") },

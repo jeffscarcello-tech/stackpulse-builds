@@ -15,13 +15,17 @@ export const MAX_RUN_MS = 10 * 60 * 1000;
 
 /* st (player stats the server keeps): runs, days, streak, bestStreak, pbs, best{f:ms}, fmts{f:n}, today (runs today), hr (local hour of this run),
    ao5{f:ms}, rank{f:n} (best all-time rank), clean (runs in a row with no +2/DNF),
-   races, raceWins, raceRow (wins in a row now), bestRow, bots{id:wins}, wonF{f:wins} (race wins per pattern), close (wins by less than CLOSE_MS) */
+   races, raceWins, raceRow (wins in a row now), bestRow, bots{id:wins}, wonF{f:wins} (race wins per pattern), close (wins by less than CLOSE_MS),
+   game (the cup, boss battle or Survival being played), cups{id:wins}, boss{bot id:wins}, surv{f:best rounds}, daily{day,n,parts,done}, dailies (done), ghosts (wins over their own best time), chals (friends' challenges won), gear{cups,table,dance} */
 export const CLOSE_MS = 500;
 const sub = (f, s) => st => st.best && st.best[f] != null && st.best[f] < s * 1000;
 const subP = (f, s) => st => st.best && st.best[f] != null ? [st.best[f] < s * 1000 ? 1 : 0, 1] : [0, 1];
 const cnt = (k, n) => ({ test: st => (st[k] || 0) >= n, prog: st => [Math.min(st[k] || 0, n), n] });
 const fmtTry = f => ({ test: st => (st.fmts && st.fmts[f] || 0) > 0, prog: st => [Math.min(st.fmts && st.fmts[f] || 0, 1), 1] });
 const rankAny = n => ({ test: st => Object.values(st.rank || {}).some(r => r > 0 && r <= n), prog: st => [Object.values(st.rank || {}).some(r => r > 0 && r <= n) ? 1 : 0, 1] });
+const inMap = (k, id) => ({ test: st => !!(st[k] && st[k][id]), prog: st => [st[k] && st[k][id] ? 1 : 0, 1] });
+const topOf = o => Math.max(0, ...Object.values(o || {}));
+const survTo = n => ({ test: st => topOf(st.surv) >= n, prog: st => [Math.min(topOf(st.surv), n), n] });
 const beat = id => ({ test: st => !!(st.bots && st.bots[id]), prog: st => [st.bots && st.bots[id] ? 1 : 0, 1] });
 export const botsBeaten = st => Object.values(st.bots || {}).filter(n => n > 0).length;
 const beatenBefore = st => botsBeaten(st) - (st.bots && st.bots[14] ? 1 : 0);   // everyone except Alpha Rizzler
@@ -74,6 +78,21 @@ export const ACH = [
   Object.assign({ id: 'bot_12', icon: '🥷', name: 'Bot hunter', desc: 'Beat 12 different bots', xp: 200 }, { test: st => botsBeaten(st) >= 12, prog: st => [Math.min(botsBeaten(st), 12), 12] }),
   Object.assign({ id: 'beat_zap', icon: '🔌', name: 'Unplugged', desc: 'Beat ZAP-9000', xp: 200 }, beat(11)),
   Object.assign({ id: 'beat_orion', icon: '🌌', name: 'Overlord down', desc: 'Beat Overlord Orion', xp: 250 }, beat(12)),
+  Object.assign({ id: 'daily_1', icon: '📅', name: 'Daily player', desc: 'Finish a daily challenge', xp: 50 }, cnt('dailies', 1)),
+  Object.assign({ id: 'daily_7', icon: '🗓️', name: 'Daily regular', desc: 'Finish 7 daily challenges', xp: 200 }, cnt('dailies', 7)),
+  Object.assign({ id: 'daily_30', icon: '🌞', name: 'Daily legend', desc: 'Finish 30 daily challenges', xp: 600 }, cnt('dailies', 30)),
+  Object.assign({ id: 'ghost_1', icon: '👻', name: 'Ghost buster', desc: 'Beat your own ghost', xp: 50 }, cnt('ghosts', 1)),
+  Object.assign({ id: 'ghost_10', icon: '🫥', name: 'Ghost hunter', desc: 'Beat your own ghost 10 times', xp: 250 }, cnt('ghosts', 10)),
+  Object.assign({ id: 'cup_bronze', icon: '🥉', name: 'Bronze Cup', desc: 'Win the Bronze Cup', xp: 100 }, inMap('cups', 'bronze')),
+  Object.assign({ id: 'cup_silver', icon: '🥈', name: 'Silver Cup', desc: 'Win the Silver Cup', xp: 250 }, inMap('cups', 'silver')),
+  Object.assign({ id: 'cup_gold', icon: '🥇', name: 'Gold Cup', desc: 'Win the Gold Cup', xp: 500 }, inMap('cups', 'gold')),
+  Object.assign({ id: 'cup_alpha', icon: '🏆', name: 'Alpha Cup', desc: 'Win the Alpha Cup', xp: 1000 }, inMap('cups', 'alpha')),
+  Object.assign({ id: 'boss_1', icon: '👾', name: 'Boss beater', desc: 'Win a boss battle', xp: 250 }, { test: st => topOf(st.boss) > 0, prog: st => [topOf(st.boss) > 0 ? 1 : 0, 1] }),
+  Object.assign({ id: 'boss_alpha', icon: '🐲', name: 'Alpha down', desc: 'Win the boss battle against Alpha Rizzler', xp: 1000 }, inMap('boss', 14)),
+  Object.assign({ id: 'surv_5', icon: '🛡️', name: 'Survivor', desc: 'Clear 5 rounds of Survival', xp: 75 }, survTo(5)),
+  Object.assign({ id: 'surv_10', icon: '⛰️', name: 'Hard to stop', desc: 'Clear 10 rounds of Survival', xp: 200 }, survTo(10)),
+  Object.assign({ id: 'surv_15', icon: '🌋', name: 'Last one standing', desc: 'Clear 15 rounds of Survival', xp: 500 }, survTo(15)),
+  Object.assign({ id: 'chal_1', icon: '⚔️', name: 'Challenger', desc: 'Win a friend’s challenge', xp: 100 }, cnt('chals', 1)),
   Object.assign({ id: 'alpha_ready', icon: '⚔️', name: 'Final challenger', desc: 'Beat all 20 other bots', xp: 300 }, { test: st => beatenBefore(st) >= BOTS.length - 1, prog: st => [beatenBefore(st), BOTS.length - 1] }),
   Object.assign({ id: 'beat_alpha', icon: '🐺', name: 'Rizz Slayer', desc: 'Beat the Alpha Rizzler', xp: 1000 }, beat(14))
 ];
@@ -159,3 +178,86 @@ export function botRace(b, f, rid) {
 /* XP: a bonus the first time each bot is beaten, a little for every win after that */
 export const XP_WIN = 5;
 export const botXp = b => 20 * Math.round(b.s);
+
+/* ---------- games: tournament cups, boss battles, Survival ----------
+   A game is a chain of runs that carry the same game id. gameStep() moves it on by one run; the phone (even offline) and the server both use it, so they always agree.
+   A game: { k: 'cup' | 'boss' | 'surv', c: cup id or boss bot id, id, f, w: races won, l: races lost, over, won }. Cup ids and boss bot ids are permanent. */
+export const CUPS = [
+  { id: 'bronze', name: 'Bronze Cup', icon: '🥉', bots: [1, 2, 3, 4] },
+  { id: 'silver', name: 'Silver Cup', icon: '🥈', bots: [15, 16, 6, 17], needs: 'bronze' },
+  { id: 'gold', name: 'Gold Cup', icon: '🥇', bots: [18, 19, 20, 21], needs: 'silver' },
+  { id: 'alpha', name: 'Alpha Cup', icon: '🏆', bots: [11, 12, 13, 14], needs: 'gold' }
+];
+export const cupById = id => CUPS.find(c => c.id === id) || null;
+export const cupOpen = (c, st) => !c.needs || !!(st.cups && st.cups[c.needs]);
+export const BOSSES = [10, 11, 12, 13, 14];
+export const bossNeed = id => id === 14 ? 3 : 2;   // wins it takes: best of 5 for Alpha Rizzler, best of 3 for the others
+/* Survival: the time to beat for each round, 12% less every time. Starts at the second-slowest bot's time. */
+export const survMs = (f, round) => Math.round(1000 * BOT_TIMES[f][1] * 0.88 ** (round - 1) / 10) * 10;
+export const newGame = (k, c, id, f) => ({ k, c, id, f, w: 0, l: 0, over: false, won: false });
+export const gameOk = (k, c, f) => BOARD_FORMATS.includes(f) && (k === 'cup' ? !!cupById(c) : k === 'boss' ? BOSSES.includes(c) : k === 'surv');
+/* who (or what time) is next: { bot, ms, drop } */
+export function gameFoe(g, rid) {
+  if (g.k === 'surv') return { bot: null, ms: survMs(g.f, g.w + 1), drop: 0 };
+  const bot = botById(g.k === 'cup' ? cupById(g.c).bots[Math.min(3, g.w)] : g.c);
+  return Object.assign({ bot }, botRace(bot, g.f, rid));
+}
+/* x: { rid, ms (with any +2), dnf, ok (counts: not too fast) } */
+export function gameStep(g, x) {
+  if (g.over || (!x.ok && !x.dnf)) return g;
+  const won = !x.dnf && x.ms <= gameFoe(g, x.rid).ms, n = Object.assign({}, g);
+  if (won) n.w++; else n.l++;
+  if (g.k === 'cup') { n.won = n.w >= 4; n.over = n.won || n.l > 0; }
+  else if (g.k === 'boss') { n.won = n.w >= bossNeed(g.c); n.over = n.won || n.l >= bossNeed(g.c); }
+  else n.over = n.l > 0;
+  return n;
+}
+
+/* ---------- daily challenge ----------
+   The day (YYYY-MM-DD on the player's phone) decides the goal, so everyone has the same one. Missing a day costs nothing. */
+export const XP_DAILY = 75, XP_AGAIN = 20;   // XP_AGAIN: winning a cup, boss battle or friend's challenge (the first time also earns a trophy)
+const DAILY_BOTS = [2, 3, 4, 15, 5, 16, 6, 17];
+export const dayNo = day => Math.round(Date.parse(day + 'T12:00:00Z') / 86400000 - 0.5);
+export function dailyFor(day) {
+  const d = dayNo(day), kind = d % 5, wk = Math.floor(d / 5), f = BOARD_FORMATS[(d + wk) % 5];
+  const nm = FORMATS.find(x => x.id === f).name;
+  if (kind === 0) { const bot = botById(DAILY_BOTS[(wk * 3) % 8]); return { kind: 'bot', f, bot: bot.id, n: 1, icon: '🤖', text: 'Beat ' + bot.name + ' in ' + nm }; }
+  if (kind === 1) return { kind: 'runs', f, n: 8, icon: '🥤', text: 'Finish 8 runs of ' + nm };
+  if (kind === 2) { const t = Math.round(BOT_TIMES[f][2 + wk % 2] * 1.05); return { kind: 'clean', f, n: 3, t: t * 1000, icon: '✨', text: '3 clean ' + nm + ' runs under ' + t + ' seconds' }; }
+  if (kind === 3) return { kind: 'wins', f, n: 3, icon: '🏁', text: 'Win 3 bot races in ' + nm };
+  return { kind: 'mix', f: '333', n: 3, icon: '🧩', text: 'Finish a run in 3 different patterns' };
+}
+export const newDaily = day => ({ day, n: 0, parts: [], done: false });
+/* x: { f, ms (with any +2), pen, dnf, ok, bot (id or 0), won } */
+export function dailyStep(d, x) {
+  const G = dailyFor(d.day); if (d.done || !x.ok) return d;
+  const n = Object.assign({}, d);
+  if (G.kind === 'mix') { if (d.parts.includes(x.f)) return d; n.parts = d.parts.concat(x.f); n.n = n.parts.length; }
+  else {
+    if (x.f !== G.f) return d;
+    if (G.kind === 'bot' && !(x.won && x.bot === G.bot)) return d;
+    if (G.kind === 'wins' && !(x.won && x.bot)) return d;
+    if (G.kind === 'clean' && (x.pen || x.ms >= G.t)) return d;
+    n.n++;
+  }
+  n.done = n.n >= G.n; return n;
+}
+
+/* ---------- gear: cup colours, table and win dance, opened by level. Ids are permanent. ---------- */
+export const GEAR = {
+  cups: [
+    { id: 'classic', name: 'Classic', lv: 1, c: ['#ff3d84', '#39e6ff', '#ffd23f'] }, { id: 'ocean', name: 'Ocean', lv: 2, c: ['#1f7bff', '#19c5b5', '#9fe8ff'] },
+    { id: 'lava', name: 'Lava', lv: 4, c: ['#ff3b2f', '#ff8a2b', '#ffd23f'] }, { id: 'jungle', name: 'Jungle', lv: 6, c: ['#2e9a58', '#8fe03a', '#c98a4a'] },
+    { id: 'candy', name: 'Candy', lv: 8, c: ['#ff9ecf', '#fff3b0', '#b8a4ff'] }, { id: 'galaxy', name: 'Galaxy', lv: 11, c: ['#8c4dff', '#ff4fa3', '#4b5dff'] },
+    { id: 'gold', name: 'Gold', lv: 15, c: ['#ffcf33', '#ffe58a', '#e0a100'] }, { id: 'neon', name: 'Neon', lv: 20, c: ['#39ff6a', '#ff2bd6', '#fff72b'] }],
+  table: [
+    { id: 'night', name: 'Night', lv: 1, c: ['#2e2668', '#4a3f94'] }, { id: 'wood', name: 'Wood', lv: 3, c: ['#9a5f33', '#6b3f1f'] }, { id: 'grass', name: 'Grass', lv: 5, c: ['#3fae4c', '#256b2f'] },
+    { id: 'ice', name: 'Ice', lv: 7, c: ['#bdefff', '#6fc3e6'] }, { id: 'stage', name: 'Stage', lv: 10, c: ['#d3154f', '#ffd23f'] }, { id: 'gold', name: 'Gold', lv: 14, c: ['#ffcf33', '#a87600'] }],
+  dance: [
+    { id: 'cheer', name: 'Cheer', lv: 1 }, { id: 'bounce', name: 'Bounce', lv: 2 }, { id: 'wiggle', name: 'Wiggle', lv: 4 }, { id: 'spin', name: 'Spin', lv: 6 },
+    { id: 'robot', name: 'Robot', lv: 9 }, { id: 'flip', name: 'Flip', lv: 12 }]
+};
+export const gearItem = (kind, id) => GEAR[kind].find(x => x.id === id) || GEAR[kind][0];
+export const cleanGear = (g, level) => { const o = {}; for (const k of Object.keys(GEAR)) { const it = GEAR[k].find(x => x.id === (g && g[k])); if (it && it.lv <= level) o[k] = it.id; } return o; };
+export const gearAt = level => Object.keys(GEAR).flatMap(k => GEAR[k].filter(x => x.lv === level).map(x => x.name + ' ' + (k === 'cups' ? 'cups' : k)));
+export const CHAL_TRIES = 3;

@@ -1,7 +1,6 @@
 /* ---------- the bot stacking its cups, drawn live during a race ----------
    sceneSteps() turns a pattern into a list of moves (one cup at a time, up then down); sceneDraw(p) shows the bot p of the way through (0 to 1). */
 const SC = { w: 360, h: 168, table: 150, cw: 21, ch: 18, plan: {} };
-const SC_COL = ['#ff3d84', '#39e6ff', '#ffd23f'];
 const SC_PHASES = { '333': [[3, 3, 3]], '363': [[3, 6, 3]], '66': [[6, 6]], '1101': [[1, 10, 1]], 'cyc': [[3, 6, 3], [6, 6], [1, 10, 1]] };
 function sceneSteps(f) {
   if (SC.plan[f]) return SC.plan[f];
@@ -29,16 +28,19 @@ function sceneSteps(f) {
   return SC.plan[f] = { states, moved, grp: phases[0].grp };
 }
 const scCup = col => '<path d="M-10.5,0 L-7,-18 L7,-18 L10.5,0 Z" fill="' + col + '" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/><path d="M-9.6,-3.6 H9.6" stroke="' + INK + '" stroke-opacity=".35" stroke-width="1.4"/><path d="M-4.6,-15 L-6,-6" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round"/>';
+const scKey = (b, f) => b.key + f + JSON.stringify([b.gear || myGear(), b.look || 0]);
 function sceneBuild(b, f) {
   const plan = sceneSteps(f), body = b.robot ? '#7d84a0' : TOPC[b.look.topColor][1], skin = b.robot ? '#d8dbe8' : SKIN[b.look.skin][1];
+  const mineOr = b.gear || myGear(), cols = gearItem('cups', mineOr.cups).c, tab = gearItem('table', mineOr.table).c;
+  const hud = b.hud ? b.hud.map((t, i) => '<text x="6" y="' + (b.small ? [20, 42] : [18, 46])[i] + '" font-size="' + (b.small ? 13 : [13, 26][i]) + '" font-weight="900" fill="' + (i && !b.small ? '#ffd23f' : '#fff') + '">' + esc(t) + '</text>').join('') : '';
   const face = (b.robot ? robotSVG(b.robot, 104) : bustSVG(fixedLook(b.look), 104)).replace('<svg ', '<svg x="128" y="0" ');
   const arm = s => '<path id="scArm' + s + '" fill="none" stroke="' + INK + '" stroke-width="15" stroke-linecap="round"/><path id="scArn' + s + '" fill="none" stroke="' + body + '" stroke-width="11" stroke-linecap="round"/>';
   const hand = s => '<circle id="scHand' + s + '" r="7.5" fill="' + skin + '" stroke="' + INK + '" stroke-width="2"/>';
-  $('scene').innerHTML = '<svg viewBox="0 0 ' + SC.w + ' ' + SC.h + '" aria-hidden="true"><g id="scBody"><path d="M140,152 C138,112 148,98 180,98 C212,98 222,112 220,152 Z" fill="' + body + '" stroke="' + INK + '" stroke-width="2.4"/>' + face + '</g>' +
-    '<rect x="8" y="' + SC.table + '" width="344" height="13" rx="6" fill="#2e2668" stroke="#4a3f94" stroke-width="2"/>' + arm('L') + arm('R') +
-    plan.grp.map((g, i) => '<g class="scCup" id="scCup' + i + '">' + scCup(SC_COL[g]) + '</g>').join('') + '<g id="scDrop" visibility="hidden">' + scCup('#ff7a3d') + '</g>' + hand('L') + hand('R') +
+  $('scene').innerHTML = '<svg viewBox="0 0 ' + SC.w + ' ' + SC.h + '" aria-hidden="true">' + hud + '<g' + (b.ghost ? ' opacity=".6"' : '') + '><g id="scBody"><path d="M140,152 C138,112 148,98 180,98 C212,98 222,112 220,152 Z" fill="' + body + '" stroke="' + INK + '" stroke-width="2.4"/>' + face + '</g>' +
+    '<rect x="8" y="' + SC.table + '" width="344" height="13" rx="6" fill="' + tab[0] + '" stroke="' + tab[1] + '" stroke-width="2"/>' + arm('L') + arm('R') +
+    plan.grp.map((g, i) => '<g class="scCup" id="scCup' + i + '">' + scCup(cols[g]) + '</g>').join('') + '<g id="scDrop" visibility="hidden">' + scCup(cols[0]) + '</g>' + hand('L') + hand('R') + '</g>' +
     '<g id="scSay" visibility="hidden"><rect x="238" y="8" width="112" height="32" rx="16" fill="#fff"/><path d="M246,34 L232,46 L258,39 Z" fill="#fff"/><text id="scTxt" x="294" y="30" text-anchor="middle" font-size="17" font-weight="800" fill="#140e35"></text></g></svg>';
-  SC.key = b.id + f; SC.f = f;
+  SC.key = scKey(b, f); SC.f = f;
 }
 const scMix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 /* p: how far through; drop: 0 to 1 while a dropped cup is being fetched; ended: the bot has finished */
@@ -77,6 +79,6 @@ addEventListener('resize', scenePlace);
 function sceneShow(b) {
   const on = !!b; document.body.classList.toggle('racing', on); $('scene').hidden = !on;
   if (!on) return;
-  if (SC.key !== b.id + S.fmt || !$('scBody')) sceneBuild(b, S.fmt);
+  if (SC.key !== scKey(b, S.fmt) || !$('scBody')) sceneBuild(b, S.fmt);
   scenePlace();
 }

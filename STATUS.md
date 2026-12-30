@@ -10,7 +10,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 ## Installed
 | Site | Address | App build | Loader |
 |---|---|---|---|
-| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261229a (v0.16) | l10 (deployed Dec 29) |
+| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261230a (v0.17) | l11 (deployed Dec 30 UTC) |
 | Live | https://stackpulse.shotpulse.app | stk-20261229a (v0.16) | l10 (deployed Dec 29) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
@@ -31,11 +31,13 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.14 (stk-20261228e, same loader l8 as v0.13, live Dec 28 with Jeff's yes): Jeff's ask: the bot is drawn stacking its cups live during a race (source/botscene.js), and the exact time to beat shows on the opponent list, before the start and during the race.
 - v0.15 (stk-20261228f, loader l9, live Dec 28 with Jeff's yes): Turbo Tess unlocks with 5 bot wins in a row (Hot streak trophy) instead of a 3-day streak; anyone who has the 3-day streak trophy keeps her. Every race's time to beat is at least 2% different from the last one, and opening the bot list gives new times.
 - v0.16 (stk-20261229a, loader l10, live Dec 29 with Jeff's yes): Jeff's ask: 7 more medium to medium-hard bots (21 in all, ids 15 to 21) with slower or harder unlocks: 50 runs, 100 runs, 25 race wins, 10 wins in a row, a win in all 5 patterns, 3 wins by under half a second, 12 different bots beaten. 4 new trophies (47 in all). Alpha Rizzler now needs the other 20 beaten; anyone who already unlocked him keeps him. Wins per pattern and close wins count from this version on.
+- v0.17 (stk-20261230a, loader l11, Jeff said on Dec 29 to go straight to live when ready): seven games from Jeff's "Add all those", all behind the 🎮 Play button on the timer: daily challenge, race your ghost, 4 tournament cups, boss battles, Survival (with its own board), challenge a friend, and cup colours, tables and win dances opened by level. 15 new trophies (62 in all). How it works: README, Games.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
-- Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
+- Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py, games.py) all pass at 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
 - Try friends with two real phones and a bot race on a real phone (both live since Dec 28, v0.14).
+- Try the seven games on a real phone (v0.17), and a friend challenge with two phones. Say if Survival drops too fast (12% a round) or a daily goal is too hard.
 - Race the bots on a real phone and say if any feel too easy or too hard.
 - (Done Dec 14) Repo public, webhook added by Jeff.
 - Follow the welcome card's Share steps once on his iPhone (not confirmed on a real phone yet).
@@ -49,7 +51,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - Worker `stackpulsetest` (DB). Worker `stackpulse-updater` (TEST_DB, HOOK_SECRET, cron */5).
 
 ## Next version numbers
-App: v0.17, build name = the day's date + letter a (stk-YYYYMMDDa). Loader: l11.
+App: v0.18, build name = the day's date + letter a (stk-YYYYMMDDa). Loader: l12.
 
 ## Ideas parked
 - Head-to-head on one phone (two players, split screen), relay/doubles formats, practice drills.

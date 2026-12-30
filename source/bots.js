@@ -13,15 +13,16 @@ const botOpen = b => botUnlocked(b, myStats().ach || {});
 /* the bot being raced now: none on Practice, and none if this player hasn't unlocked the one picked earlier */
 function curBot() { const b = botById(S.bot); return b && BOARD_FORMATS.includes(S.fmt) && botOpen(b) ? b : null; }
 
-/* a saved run that was a race: { bot, ms (the bot's time), won }, or null */
+/* a saved run that was a race: { bot (null for a ghost, the Survival clock or a friend), name, ms (the time to beat), won }, or null */
 function raceOf(r) {
-  const bot = r && r.b && botById(r.b), x = bot && botRace(bot, r.f, r.id);
-  return x ? { bot, ms: x.ms, won: !r.fast && !r.dnf && total(r) <= x.ms } : null;
+  const vs = r && r.vs, bot = r && !vs && r.b && botById(r.b), ms = vs ? vs.ms : bot ? botRace(bot, r.f, r.id).ms : null;
+  return ms == null ? null : { bot: bot || null, name: vs ? vs.n : bot.name, ms, won: !r.fast && !r.dnf && total(r) <= ms };
 }
+const capFirst = s => s[0].toUpperCase() + s.slice(1);
 const raceWon = r => { const x = raceOf(r); return !!x && x.won; };
 /* wins: what the server has, plus runs still waiting to be sent (a guest's are all on the phone) */
 const winsVs = id => ((myStats().st || {}).bots || {})[id] || 0;
-const waitingWins = id => mine().filter(r => r.b === id && !(ACTIVE && r.up) && raceWon(r)).length;
+const waitingWins = id => !botOpen(botById(id)) ? 0 : mine().filter(r => r.b === id && !(ACTIVE && r.up) && raceWon(r)).length;
 const allWins = id => winsVs(id) + waitingWins(id);
 
 /* The next race's run id, one per bot and pattern: made before the run, so the time to beat is known, and used up by it.
@@ -39,11 +40,11 @@ function nextRid(b, f, fresh) {
   return NEXT[k] = was || newRid();
 }
 function raceId() {
-  const b = curBot(); if (!b) return newRid();
+  const x = curFoe(), b = x && x.bot; if (!b) return newRid();
   const id = nextRid(b, S.fmt), k = b.id + ':' + S.fmt; LAST_MS[k] = botRace(b, S.fmt, id).ms; delete NEXT[k];
   return id;
 }
-function raceStart() { const b = curBot(), x = b && botRace(b, S.fmt, T.rid); T.race = x ? { bot: b, ms: x.ms, drop: x.drop, fin: false } : null; }
+function raceStart() { const x = curFoe(T.rid); T.race = x ? { foe: x, ms: x.ms, drop: x.drop, fin: false } : null; }
 /* how far the bot is, 0 to 1. A dropped cup holds it at half way for a moment. */
 function raceAt(R, el) { const run = R.ms - R.drop, half = run / 2; return el < half ? el / run : el < half + R.drop ? 0.5 : Math.min(1, (el - R.drop) / run); }
 function raceTick(el) {
@@ -56,33 +57,38 @@ function raceTick(el) {
   if (el >= R.ms) { R.fin = true; $('raceBar').classList.add('fin'); $('raceNow').textContent = 'Done in ' + fmtMs(R.ms); beep(330, 0.2, 0.2); }
 }
 function raceSay() {
-  const x = raceOf(T.last); if (!x) return '';
+  const x = raceOf(T.last); if (!x) return T.last && dailySay() || '';
   if (T.last.fast) return 'Too fast to count as a race';
-  if (T.last.dnf) return 'DNF, so ' + x.bot.name + ' wins';
+  const g = gameSay(); if (g) return g;
+  if (T.last.dnf) return 'DNF, so ' + x.name + ' wins';
   const d = Math.abs(total(T.last) - x.ms), by = d < 10 ? d + '\u00a0ms' : fmtMs(d, 2) + (d < 60000 ? '\u00a0s' : '');
-  return x.won ? (d ? '🏆 You beat ' + x.bot.name + ' by ' + by : '🏆 A tie! It counts as your win') : x.bot.name + ' won by ' + by;
+  return x.won ? (d ? '🏆 You beat ' + x.name + ' by ' + by : '🏆 A tie! It counts as your win') : capFirst(x.name) + ' won by ' + by;
 }
-function raceSub() { const x = raceOf(T.last), n = allWins(x.bot.id); return x.bot.name + '’s\u00a0time\u00a0' + fmtMs(x.ms) + '  ·  ' + (n ? n + '\u00a0win' + (n === 1 ? '' : 's') + ' so far' : 'No wins yet'); }
+function raceSub() { const g = gameSub(); if (g) return g; const x = raceOf(T.last), d = dailySay(); if (!x.bot || d) return capFirst(x.name) + '’s\u00a0time\u00a0' + fmtMs(x.ms) + (d ? '  ·  ' + d : ''); const n = allWins(x.bot.id); return x.bot.name + '’s\u00a0time\u00a0' + fmtMs(x.ms) + '  ·  ' + (n ? n + '\u00a0win' + (n === 1 ? '' : 's') + ' so far' : 'No wins yet'); }
 
 /* the button (before a run) and the bar (during one) */
 function paintRace() {
-  const st = T.state, b = curBot(), x = st === 'done' ? raceOf(T.last) : null, live = st === 'running' ? T.race : b, scr = $('scr-timer').classList;
+  const st = T.state, b = st === 'done' ? null : curFoe(), x = st === 'done' ? raceOf(T.last) : null, live = st === 'running' ? T.race : b, scr = $('scr-timer').classList;
   scr.toggle('race', !!x && !T.last.fast); scr.toggle('won', !!x && x.won); scr.toggle('lost', !!x && !x.won);
-  $('raceBtn').hidden = st !== 'idle' || !BOARD_FORMATS.includes(S.fmt);
+  $('raceBtn').hidden = st !== 'idle';
   $('raceBar').hidden = !live || !['hold', 'ready', 'running'].includes(st);
-  const show = $('raceBar').hidden ? null : st === 'running' ? T.race.bot : b;
+  const show = $('raceBar').hidden ? null : st === 'running' ? T.race.foe : b;
   if (st !== 'done') paintSub();
-  sceneShow(show); if (show && st !== 'running') sceneDraw(0, 0, false);
-  if (st === 'idle') $('raceBtn').innerHTML = b ? botFace(b, 32) + '<b>vs ' + esc(b.name) + '</b><small>Change</small>' : '🤖 <b>Race a bot</b>';
+  if (st !== 'done' || !x || !x.won) danceEnd();
+  if (!danceT) sceneShow(show); if (show && st !== 'running') sceneDraw(0, 0, false);
+  if (st === 'idle') {
+    const m = modeButton(), day = dailyNow();
+    $('raceBtn').innerHTML = m ? (b && !b.ghost && b.name !== 'The clock' ? botFace(b, 32) : m[0]) + '<b>' + esc(m[1]) + '</b><small>' + esc(m[2]) + '</small>' : b ? botFace(b, 32) + '<b>vs ' + esc(b.name) + '</b><small>Change</small>' : '🎮 <b>Play</b><small>' + (chalCount() ? '⚔️ ' + chalCount() + ' waiting' : '📅 ' + dailyLeft(day)) + '</small>';
+  }
   if (st === 'hold' || st === 'ready' || (st === 'running' && T.race && !$('raceFill'))) {
-    const w = T.race && st === 'running' ? T.race.bot : b; $('raceBar').classList.remove('fin');
+    const w = T.race && st === 'running' ? T.race.foe : b; $('raceBar').classList.remove('fin');
     $('raceBar').innerHTML = w ? botFace(w, 40) + '<div class="rb"><div class="rl"><b>' + esc(w.name) + '</b><span id="raceNow">Ready</span></div><div class="rt"><i id="raceFill"></i></div></div>' : '';
   }
 }
 
 /* pick an opponent */
 function botSheet() {
-  const f = BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333', now = curBot(), me = myStats();
+  const f = BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333', now = mode() ? null : curBot(), me = myStats();
   const row = b => {
     const open = botOpen(b), n = allWins(b.id), a = b.ach && achById(b.ach), pr = a && a.prog(me.st || {});
     return '<button class="bot' + (now === b ? ' on' : '') + (open ? '' : ' lk') + (b.id === 14 ? ' boss' : '') + '" data-bot="' + b.id + '">' + botFace(b, 52) + '<span class="bi"><b>' + (open ? '' : '🔒 ') + esc(b.name) + '</b><small>' + esc(b.title) + ' · skill\u00a0' + Math.round(b.s) + '</small>' +
@@ -91,10 +97,10 @@ function botSheet() {
   };
   openSheet('<h2>Pick an opponent</h2><p class="muted">The bot starts when you lift your hands. Beat its ' + esc(fmtById(f).name) + ' time to win. Its time changes every race.</p>' +
     (ACTIVE ? '' : '<p style="color:var(--yellow);font-weight:800;margin-top:8px">Make a player to unlock more bots and keep your wins.</p>') +
-    '<div class="sheetbtns" style="margin-bottom:10px"><button class="btn" id="botNone">No bot, just me</button><button class="btn" id="botClose">Close</button></div>' + BOTS.map(row).join(''),
+    '<div class="sheetbtns" style="margin-bottom:10px"><button class="btn" id="botNone">No bot, just me</button><button class="btn" id="botClose">‹ Play</button></div>' + BOTS.map(row).join(''),
     box => {
-      const pickBot = id => { if (T.state === 'running') return; S.bot = id; if (id && !BOARD_FORMATS.includes(S.fmt)) S.fmt = f; saveS(); closeSheet(); reset(); go('timer'); };
-      $('botNone').onclick = () => pickBot(0); $('botClose').onclick = closeSheet;
+      const pickBot = id => { if (T.state === 'running') return; leaving(() => { S.bot = id; play(null, id ? f : null); }); };
+      $('botNone').onclick = () => pickBot(0); $('botClose').onclick = playSheet;
       box.scrollTop = 0;
       box.querySelectorAll('[data-bot]').forEach(el => el.onclick = () => {
         const b = botById(+el.dataset.bot);
@@ -103,4 +109,4 @@ function botSheet() {
       });
     });
 }
-$('raceBtn').onclick = botSheet;
+$('raceBtn').onclick = playSheet;

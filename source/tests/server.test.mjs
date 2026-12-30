@@ -203,6 +203,69 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
   await db.prepare('UPDATE players SET st = ?2 WHERE id = ?1').bind(emma.slice(0, 32), JSON.stringify(old)).run();
   id = rid(); x = await call('runs', { key: emma, body: { runs: [run(id, '333', 3000, '2026-12-15', { b: 2 })] } }); assert.equal(x.j.player.st.bots[2], 1, 'older player can race'); assert.equal(x.j.player.st.best['333'], 3000);
 }
+// ---------- games: cups, boss battles, Survival, daily, ghost, gear, friends' challenges ----------
+{
+  const M = await import('../workers/meta.js'), { newGame, gameFoe, gameStep, CUPS, BOSSES, survMs, BOTS, BOT_TIMES, BOARD_FORMATS, botById, botRace, dailyFor, dailyStep, newDaily, GEAR } = M;
+  let n = 0; const rid = () => 'game' + (++n), old = '2026-12-01', mk = async (name, ip) => (await call('player/new', { ip, body: { name, avatar: look } })).j.key, me = async k => (await call('me', { key: k })).j.player;
+  const send = async (k, f, ms, extra, day, r) => (await call('runs', { key: k, body: { runs: [run(r || rid(), f, ms, day || old, extra)] } })).j;
+  // play a whole game on the server: the result of each race is W or L
+  const playGame = async (key, k, c, f, plan) => { let g = newGame(k, c, 'gid' + (++n), f), j; for (const w of plan) { const r = rid(), t = gameFoe(g, r).ms, ms = w === 'W' ? t : t + 1; j = await send(key, f, ms, { g: { k, c, id: g.id }, b: gameFoe(g, r).bot ? gameFoe(g, r).bot.id : undefined }, old, r); g = gameStep(g, { rid: r, ms, dnf: false, ok: true }); assert.deepEqual([j.runs[0].game && j.runs[0].game.w, j.runs[0].game && j.runs[0].game.over], [g.w, g.over], k + ' agrees with the phone'); } return j; };
+  assert.ok(CUPS.every(c => c.bots.every(b => botById(b))) && BOSSES.every(botById)); for (const c of CUPS) { const s = c.bots.map(b => botById(b).s); assert.ok(s.every((x, i) => !i || x > s[i - 1]), c.name + ' gets harder'); }
+  const gk = await mk('Gamer', '8.8.9.1');
+  let j = await playGame(gk, 'cup', 'bronze', '333', 'WWWL'); assert.deepEqual(j.player.st.cups, {}, 'one loss ends the cup');
+  j = await playGame(gk, 'cup', 'bronze', '333', 'WWWW'); assert.equal(j.player.st.cups.bronze, 1); assert.ok(j.earned.includes('cup_bronze'));
+  const x1 = j.player.xp; j = await playGame(gk, 'cup', 'bronze', '333', 'WWWW'); assert.equal(j.player.st.cups.bronze, 2);
+  j = await send(gk, '333', 1500, { g: { k: 'cup', c: 'gold', id: 'gidgold' } }); assert.equal(j.runs[0].game, undefined, 'gold is locked until silver');
+  for (const g of [{ k: 'cup', c: 'nope', id: 'gidbad1' }, { k: 'boss', c: 1, id: 'gidbad2' }, { k: 'x', id: 'gidbad3' }, { k: 'surv', id: 'BAD!' }, 'x', 5, []]) { j = await send(gk, '333', 1500, { g }); assert.equal(j.runs[0].ok, true); assert.equal(j.runs[0].game, undefined); }
+  j = await send(gk, 'free', 5000, { g: { k: 'surv', c: 0, id: 'gidfree' } }); assert.equal(j.runs[0].game, undefined, 'no games on Practice');
+  j = await playGame(gk, 'cup', 'silver', 'cyc', 'WWWW'); assert.equal(j.player.st.cups.silver, 1); assert.equal(j.player.st.bots[16], undefined, 'a locked bot raced in a cup is not beaten');
+  // one tie in the middle, DNF loses, too fast changes nothing
+  { const g = newGame('surv', 0, 'abcd', '333'); assert.equal(gameStep(g, { rid: 'a', ms: 1, ok: false, dnf: false }), g); assert.ok(gameStep(g, { rid: 'a', ms: 1, ok: false, dnf: true }).over); assert.equal(gameStep(g, { rid: 'a', ms: survMs('333', 1), ok: true }).w, 1); }
+  j = await playGame(gk, 'surv', 0, '66', 'WWWWWL'); assert.equal(j.player.st.surv['66'], 5); assert.ok(j.earned.length === 0 && j.player.ach.surv_5); j = await playGame(gk, 'surv', 0, '66', 'WL'); assert.equal(j.player.st.surv['66'], 5, 'record kept');
+  for (const f of BOARD_FORMATS) { assert.equal(survMs(f, 1), BOT_TIMES[f][1] * 1000); assert.ok(survMs(f, 15) > M.FORMATS.find(x => x.id === f).min, 'round 15 can be played in ' + f); }
+  j = await playGame(gk, 'boss', 14, '333', '').catch(() => null); j = await send(gk, '333', 1500, { g: { k: 'boss', c: 14, id: 'gidboss' } }); assert.equal(j.runs[0].game, undefined, 'a locked boss cannot be battled');
+  await db.prepare("UPDATE players SET ach = json_set(ach, '$.alpha_ready', 1) WHERE id = ?1").bind(gk.slice(0, 32)).run();
+  j = await playGame(gk, 'boss', 14, '333', 'WLWLL'); assert.deepEqual(j.player.st.boss, {}); j = await playGame(gk, 'boss', 14, '333', 'WLWLW'); assert.equal(j.player.st.boss[14], 1); assert.ok(j.earned.includes('boss_1') && j.earned.includes('boss_alpha'));
+  // Survival boards: everyone, friends, hidden from one friend, off the Everyone board
+  const lk = await mk('Lena', '8.8.9.2'); await playGame(lk, 'surv', 0, '66', 'WWL'); const surv = async (k, scope) => (await call('board?by=surv&f=66' + (scope || ''), { key: k })).j;
+  j = await surv(lk); assert.deepEqual(j.rows.map(r => [r.rank, r.name, r.n, r.me]), [[1, 'Gamer', 5, false], [2, 'Lena', 2, true]]); assert.deepEqual(j.mine, { rank: 2, n: 2 }); assert.equal(j.players, 2); assert.ok(j.rows.every(r => !r.code && !r.pid));
+  assert.equal((await call('board?by=surv&f=free')).status, 400); assert.equal((await call('board?by=surv&f=66&scope=friends')).status, 401); assert.equal((await call('board?by=surv&f=66')).j.mine, null);
+  assert.deepEqual((await surv(lk, '&scope=friends')).rows.map(r => r.name), ['Lena']);
+  const code = async k => (await call('friends', { key: k })).j.code, gc = await code(gk), lc = await code(lk);
+  x = await call('chals/send', { key: gk, body: { code: lc, f: '66' } }); assert.equal(x.j.error, 'not_friends', 'only friends can be challenged');
+  await call('friends/add', { key: lk, body: { code: gc } }); await call('friends/answer', { key: gk, body: { code: lc, yes: true } });
+  assert.deepEqual((await surv(lk, '&scope=friends')).rows.map(r => r.name), ['Gamer', 'Lena']);
+  await call('friends/see', { key: gk, body: { code: lc, see: false } }); assert.deepEqual((await surv(lk)).rows.map(r => r.name), ['Lena']); assert.equal((await surv(lk)).mine.rank, 1); assert.deepEqual((await surv(lk, '&scope=friends')).rows.map(r => r.name), ['Lena']); await call('friends/see', { key: gk, body: { code: lc, see: true } });
+  await call('friends/everyone', { key: gk, body: { on: false } }); assert.deepEqual((await surv(lk)).rows.map(r => r.name), ['Lena']); assert.equal((await surv(gk)).off, true); await call('friends/everyone', { key: gk, body: { on: true } });
+  // challenges
+  assert.equal((await call('chals')).status, 401); x = await call('chals/send', { key: gk, body: { code: lc, f: 'free' } }); assert.equal(x.status, 400); x = await call('chals/send', { key: lk, body: { code: gc, f: 'cyc' } }); assert.equal(x.j.error, 'no_time');
+  await send(gk, '363', 5000); await send(gk, '363', 7000); x = await call('chals/send', { key: gk, body: { code: lc, f: '363', which: 'last', ms: 1 } }); assert.equal(x.j.ms, 7000, 'the time comes from the server'); x = await call('chals/send', { key: gk, body: { code: lc, f: '363' } }); assert.equal(x.j.ms, 5000);
+  await call('chals/send', { key: gk, body: { code: lc, f: '333' } }); x = await call('chals/send', { key: gk, body: { code: lc, f: '333' } }); assert.equal(x.j.error, 'chal_full'); assert.equal((await call('me', { key: lk })).j.chals, 3);
+  x = await call('chals', { key: lk }); assert.ok(x.j.waiting.every(c => c.name === 'Gamer' && c.left === 3 && !JSON.stringify(c).includes(gk.slice(0, 32)))); const [slow, fast, third] = [x.j.waiting.find(c => c.ms === 7000), x.j.waiting.find(c => c.ms === 5000), x.j.waiting.find(c => c.f === '333')];
+  j = await send(lk, '363', 7001, { ch: slow.id }); assert.deepEqual(j.runs[0].chal, { won: false, left: 2 }); j = await send(lk, '363', 900, { ch: slow.id }); assert.equal(j.runs[0].chal, undefined, 'a slip is not a try'); j = await send(lk, '66', 5000, { ch: slow.id }); assert.equal(j.runs[0].chal, undefined, 'wrong pattern');
+  j = await send(gk, '363', 5000, { ch: slow.id }); assert.equal(j.runs[0].chal, undefined, 'only the friend it was sent to'); j = await send(lk, '363', 5000, { ch: slow.id, pen: 2000 }); assert.deepEqual(j.runs[0].chal, { won: true, left: 0 }, 'a tie with +2 wins'); assert.ok(j.earned.includes('chal_1'));
+  for (const left of [2, 1, 0]) { j = await send(lk, '363', 6000, { ch: fast.id, dnf: left === 1 }); assert.deepEqual(j.runs[0].chal, { won: false, left }); } j = await send(lk, '363', 3000, { ch: fast.id }); assert.equal(j.runs[0].chal, undefined, 'no 4th try');
+  x = await call('chals/no', { key: gk, body: { id: third.id } }); assert.equal((await call('me', { key: lk })).j.chals, 1, 'the sender cannot refuse it for them'); await call('chals/no', { key: lk, body: { id: third.id } });
+  x = await call('me', { key: gk }); assert.deepEqual(x.j.results.map(r => [r.name, r.f, r.beaten]).sort(), [['Lena', '363', false], ['Lena', '363', true]]); assert.ok(!/7000|ms/.test(JSON.stringify(x.j.results)), 'no times in the news');
+  assert.deepEqual((await call('chals', { key: gk })).j.sent.map(c => c.res).sort(), [0, 1, 2], 'a "no thanks" looks like waiting');
+  await call('friends/see', { key: lk, body: { code: gc, see: false } }); assert.deepEqual((await call('me', { key: gk })).j.results, [], 'a friend who hides scores gives no results'); assert.deepEqual((await call('chals', { key: gk })).j.sent.map(c => c.res), [0, 0, 0]); await call('friends/see', { key: lk, body: { code: gc, see: true } });
+  await call('chals/seen', { key: gk, body: {} }); assert.deepEqual((await call('me', { key: gk })).j.results, []);
+  await call('friends/remove', { key: lk, body: { code: gc } }); assert.equal((await db.prepare('SELECT COUNT(*) AS n FROM chals').first()).n, 0, 'gone when they stop being friends');
+  // daily: every kind can be done; the server counts it once, whatever the clock says
+  for (let i = 0; i < 60; i++) { const day = new Date(Date.UTC(2027, 0, 1 + i)).toISOString().slice(0, 10), G = dailyFor(day); assert.deepEqual(G, dailyFor(day)); assert.ok(BOARD_FORMATS.includes(G.f) && G.n > 0 && G.text.length < 60); if (G.t) assert.ok(G.t > 6000, 'a beginner can do it: ' + G.text); if (G.bot) assert.ok(botById(G.bot).s <= 6.5); }
+  assert.equal(new Set(Array.from({ length: 5 }, (_, i) => dailyFor('2027-03-0' + (i + 1)).kind)).size, 5);
+  { const day = new Date().toISOString().slice(0, 10), G = dailyFor(day), dk = await mk('Daisy', '8.8.9.3'), go = async (i, d) => { const r = rid(), bot = G.bot || 1, f = G.kind === 'mix' ? BOARD_FORMATS[i % 5] : G.f; return send(dk, f, G.t ? G.t - 1 : botRace(botById(bot), f, r).ms, { b: bot }, d, r); };
+    let p, done = 0; for (let i = 0; i < G.n; i++) { p = await go(i, day); if (p.runs[0].daily) done++; assert.equal(p.player.st.daily.n, i + 1, G.text); } assert.equal(done, 1); assert.equal(p.player.st.dailies, 1); assert.ok(p.earned.includes('daily_1')); p = await go(9, day); assert.equal(p.runs[0].daily, undefined); assert.equal(p.player.st.dailies, 1, 'once a day');
+    p = await go(0, '2027-12-25'); assert.equal(p.player.st.daily.day, day, 'a day far ahead does not count'); p = await go(0, '2026-01-01'); assert.equal(p.player.st.daily.day, day); }
+  // ghost: counts when a run beats their own best
+  await send(lk, '1101', 9000, { gh: 1 }); assert.equal((await me(lk)).st.ghosts, 0, 'nothing to beat yet'); await send(lk, '1101', 9000, { gh: 1 }); assert.equal((await me(lk)).st.ghosts, 0); j = await send(lk, '1101', 8999, { gh: 1 }); assert.equal(j.player.st.ghosts, 1); assert.ok(j.earned.includes('ghost_1'));
+  // gear by level; a locked or made-up item is left out; an update without gear keeps it
+  const nk = await mk('Newbie', '8.8.9.4'); x = await call('player/update', { key: nk, body: { name: 'Newbie', avatar: look, gear: { cups: 'neon', table: 'night', dance: 'zzz', x: 1 } } }); assert.deepEqual(x.j.player.st.gear, { table: 'night' });
+  await db.prepare('UPDATE players SET xp = 999999 WHERE id = ?1').bind(nk.slice(0, 32)).run(); await call('player/update', { key: nk, body: { name: 'Newbie', avatar: look, gear: { cups: 'neon', dance: 'flip' } } }); await call('player/update', { key: nk, body: { name: 'Newb', avatar: look } }); assert.deepEqual((await me(nk)).st.gear, { cups: 'neon', dance: 'flip' });
+  for (const k of Object.keys(GEAR)) { assert.equal(GEAR[k][0].lv, 1); assert.equal(new Set(GEAR[k].map(x => x.id)).size, GEAR[k].length); }
+  // a player saved before games existed
+  await db.prepare("UPDATE players SET st = json_remove(st, '$.game', '$.cups', '$.boss', '$.surv', '$.daily', '$.dailies', '$.ghosts', '$.chals', '$.gear') WHERE id = ?1").bind(nk.slice(0, 32)).run(); j = await playGame(nk, 'cup', 'bronze', '333', 'WWWW'); assert.equal(j.player.st.cups.bronze, 1, 'older player can play');
+}
 // rate limit on new players
 let last; for (let i = 0; i < 8; i++) last = await call('player/new', { ip: '7.7.7.7', body: { name: 'Kid' + i, avatar: look } });
 assert.equal(last.status, 429);

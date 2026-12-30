@@ -19,13 +19,13 @@ async def run(b, w, h):
         await pg.keyboard.down('Space'); await pg.wait_for_timeout(750); await pg.keyboard.up('Space')
         r = await pg.evaluate("ms => { const bt = T.race && T.race.ms; const m = ms === 'win' ? bt - 420 : ms === 'lose' ? bt + 420 : ms; T.t0 = performance.now() - m; stop(T.t0 + m); return bt; }", ms); await pg.wait_for_timeout(80); return r
     pads = await pg.evaluate("padL.getBoundingClientRect().top")
-    ok('Race a bot' in await txt('#raceBtn'), t + 'Race a bot button'); await shot('idle')
-    await pg.click('#raceBtn'); await pg.wait_for_timeout(200)
+    ok('Play' in await txt('#raceBtn'), t + 'Play button'); await shot('idle')
+    await pg.click('#raceBtn'); await pg.click('#pBot'); await pg.wait_for_timeout(200)
     ok(await pg.locator('.bot').count() == 21 and await pg.locator('.bot.lk').count() == 18, t + '21 bots, 3 free for a guest'); await shot('sheet')
     await pg.evaluate("sheetBox.scrollTop = 1e5"); await pg.wait_for_timeout(100); await shot('sheet_end')
     await pg.click('[data-bot="14"]'); ok('Beat all 20 other bots' in await txt('#toast') and await pg.evaluate("curBot()") is None, t + 'locked boss says how to unlock it')
     lst = await txt('[data-bot="1"] .sk'); ok('Time to beat' in lst and 'Usually' in await txt('[data-bot="14"] .sk'), t + 'time to beat on the list: ' + ' '.join(lst.split()))
-    await pg.click('#botClose'); await pg.click('#raceBtn'); await pg.wait_for_timeout(150); l2 = await txt('[data-bot="1"] .sk'); ok(l2.split()[-1] != lst.split()[-1], t + 'a new time each time the list opens: ' + l2.split()[-1]); lst = l2
+    await pg.click('#botClose'); await pg.click('#pBot'); await pg.wait_for_timeout(150); l2 = await txt('[data-bot="1"] .sk'); ok(l2.split()[-1] != lst.split()[-1], t + 'a new time each time the list opens: ' + l2.split()[-1]); lst = l2
     ok('Win 5 bot races in a row' in await txt('[data-bot="6"]'), t + 'Turbo Tess says how to unlock her')
     await pg.click('[data-bot="1"]'); ttb = await txt('#sub .ttb'); ok(lst.split()[-1] == ttb.split()[-1], t + 'same time to beat on the timer: ' + ttb)
     ok('Sleepy Sam' in await txt('#raceBtn'), t + 'bot picked')
@@ -48,7 +48,7 @@ async def run(b, w, h):
     v = await pg.evaluate("BOTS.map(b => { const f = '333', u = botUsual(b, f), bot = S.bot; const o = []; let drops = 0; for (let i = 0; i < 400; i++) { const id = nextRid(b, f), x = botRace(b, f, id); o.push(x.ms); drops += x.drop ? 1 : 0; LAST_MS[b.id + ':' + f] = x.ms; delete NEXT[b.id + ':' + f]; } let near = 0; for (let i = 1; i < o.length; i++) if (Math.abs(o[i] - o[i - 1]) < u * .02 - 1) near++; let sw = 0; for (let i = 0; i < 200; i++) { const p = botRace(b, f, nextRid(b, f)).drop; if (!p !== !botRace(b, f, nextRid(b, f, true)).drop) sw++; } delete NEXT[b.id + ':' + f]; delete LAST_MS[b.id + ':' + f]; return [near, sw, Math.abs(drops / 400 - b.fum) < .1, Math.abs(o.reduce((a, c) => a + c) / 400 / u - 1) < .13]; })")
     ok(all(x == [0, 0, True, True] for x in v), t + 'every bot: next time at least 2% different, still as skilled, reopening the list never adds a dropped cup ' + ('' if all(x == [0, 0, True, True] for x in v) else str(v)))
     # Practice has no race; the pick comes back afterwards
-    await pg.evaluate("document.querySelector('#fmts [data-f=free]').click()"); ok(await pg.is_hidden('#raceBtn'), t + 'no races on Practice'); await pg.evaluate("document.querySelector('#fmts [data-f=\"333\"]').click()"); ok('Sleepy Sam' in await txt('#raceBtn'), t + 'pick kept')
+    await pg.evaluate("document.querySelector('#fmts [data-f=free]').click()"); ok(await pg.evaluate('curFoe()') is None and 'Play' in await txt('#raceBtn'), t + 'no races on Practice'); await pg.evaluate("document.querySelector('#fmts [data-f=\"333\"]').click()"); ok('Sleepy Sam' in await txt('#raceBtn'), t + 'pick kept')
     # guest wins move to the first player and count on the server
     j = await pg.evaluate("(async () => { const j = await api('player/new', { name: 'Emma', avatar: defaultLook() }); const id = j.player.id; PLAYERS.push({ key: j.key, id, name: 'Emma', avatar: j.player.avatar, backedUp: 1 }); savePlayers(); setMe(j.player); for (const r of TIMES) { r.p = id; r.up = 0; } saveTimes(); ACTIVE = id; LS.set('stk_active', id); await sync(); return meCache(id); })()")
     ok(j['st']['raceWins'] == 1 and j['st']['races'] == 2 and 'bot_1' in j['ach'], t + 'guest race counts for the first player: ' + str(j['st']['bots']))
@@ -60,13 +60,13 @@ async def run(b, w, h):
     await pg.evaluate("popQueue.length = 0"); await pg.evaluate("go('trophies')"); await pg.wait_for_timeout(500); ok('2 of 21' in await txt('#trBots'), t + 'Trophies shows bots beaten'); await pg.wait_for_timeout(3500); await shot('trophies')
     await pg.click('#trBots'); await pg.wait_for_timeout(200); ok('Beaten 9 times' in await txt('#sheetBox'), t + 'wins on the list'); await pg.click('[data-bot="4"]'); ok('Quick Quinn' in await txt('#raceBtn'), t + 'picking from Trophies goes to the timer')
     # guest again: the locked pick is not raced
-    await pg.evaluate("switchTo('')"); await pg.wait_for_timeout(200); ok('Race a bot' in await txt('#raceBtn'), t + 'a guest cannot race an unlocked-by-Emma bot'); await pg.evaluate("switchTo(PLAYERS[0].id)"); await pg.wait_for_timeout(400)
+    await pg.evaluate("switchTo('')"); await pg.wait_for_timeout(200); ok('Play' in await txt('#raceBtn'), t + 'a guest cannot race an unlocked-by-Emma bot'); await pg.evaluate("switchTo(PLAYERS[0].id)"); await pg.wait_for_timeout(400)
     await pg.reload(); await pg.wait_for_timeout(600); ok('Quick Quinn' in await txt('#raceBtn'), t + 'pick kept after reload')
     # offline: still races, sends later
     await ctx.set_offline(True); await race('win'); await pg.click('#resetBtn'); ok(await pg.evaluate("allWins(4)") == 1, t + 'offline win counted on the phone'); await ctx.set_offline(False); await pg.wait_for_timeout(1500)
     ok(await pg.evaluate("winsVs(4)") == 1 and await pg.evaluate("allWins(4)") == 1, t + 'sent when back online')
     await pg.evaluate("go('times')"); ok('beat Quick Quinn' in await txt('#tlist'), t + 'win tag on Times')
-    await pg.evaluate("go('timer'); botSheet()"); await pg.click('#botNone'); await race(4000); ok(await pg.evaluate("T.last.b === undefined") and 'Tap Reset' in await txt('#status'), t + 'no bot: plain timer')
+    await pg.evaluate("go('timer'); botSheet()"); await pg.click('#botNone'); await race(4000); ok(await pg.evaluate("T.last.b === undefined") and await pg.evaluate("/Tap Reset|Daily challenge/.test($('status').textContent)"), t + 'no bot: plain timer')
     ok(await pg.is_hidden('#scene'), t + 'no bot drawn without a race')
     # the moves in every pattern: one cup at a time, every pile back together at the end, whole pyramids in the middle
     if w == 390:
