@@ -67,6 +67,7 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 .racebar[hidden]{display:none}
 .racebar .rb{flex:1;min-width:0}
 .racebar .rl{display:flex;justify-content:space-between;gap:8px;font-weight:800;font-size:14px;font-variant-numeric:tabular-nums}
+.racebar .rl b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .racebar .rl span{color:var(--muted);white-space:nowrap}
 .racebar.fin .rl span{color:var(--yellow)}
 .racebar .rt{height:12px;border-radius:6px;background:var(--card2);overflow:hidden;margin-top:4px}
@@ -78,6 +79,46 @@ h3{font-size:15px;font-weight:800;color:var(--muted);text-transform:uppercase;le
 body.racing .top,body.racing .fmts,body.racing .nudge{visibility:hidden}
 .ttb{display:block;color:var(--yellow);font-size:21px;font-weight:900;line-height:26px}
 .ttb i{font-style:normal;font-size:15px;color:var(--text)}
+/* games: the Play sheet, cups, gear, win dance */
+.item .pt{flex:1;min-width:0}
+.item .prog{display:block}
+.hot{display:inline!important;color:var(--yellow);font-size:13px!important}
+.card.day{border-color:var(--yellow);padding:6px 14px}
+.card.day.ok{border-color:var(--green)}
+.card.day .prog i{background:var(--yellow)}
+.card.day.ok .prog i{background:var(--green)}
+.bot .big{width:52px;font-size:40px;text-align:center;flex:0 0 auto}
+.faces{display:flex;gap:4px;margin-top:6px}
+.chrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;min-height:60px;border-bottom:1px solid var(--line)}
+.chrow:last-child{border-bottom:0}
+.chrow .btn{min-width:88px;font-variant-numeric:tabular-nums;line-height:1.15}
+.chrow .btn small{display:block;font-size:12px;color:var(--muted)}
+.opts.wrap{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));overflow:visible}
+#sheetBox .muted+.bot{margin-top:10px}
+.opt.gr{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;padding:6px 4px;min-width:0}
+.opt.gr small{font-size:12px;color:var(--muted);font-weight:700}
+.opt.gr.lk{opacity:1}
+.opt.gr.lk .gc,.opt.gr.lk .gt{opacity:.45}
+.gc{display:flex}
+.gt{width:64px;height:16px;border-radius:7px;border:3px solid;margin:4px 0}
+.gearp{align-items:flex-end;gap:16px;overflow:hidden}
+.gearp .dance{height:110px;width:80px}
+.dance{display:flex;align-items:flex-end;justify-content:center;height:100%}
+.dance svg{height:100%;width:auto;max-width:100%;transform-origin:50% 60%;animation:dCheer .6s ease-in-out infinite}
+.dance.d-bounce svg{transform-origin:50% 100%;animation:dBounce .5s ease-in-out infinite}
+.dance.d-wiggle svg{transform-origin:50% 100%;animation:dWiggle .5s ease-in-out infinite}
+.dance.d-spin svg{animation:dSpin 1s linear infinite}
+.dance.d-robot svg{transform-origin:50% 100%;animation:dRobot 1.2s steps(1) infinite}
+.dance.d-flip svg{animation:dFlip 1.3s ease-in-out infinite}
+@keyframes dCheer{0%,100%{transform:translateY(0) scale(.9)}50%{transform:translateY(-7%) scale(.9)}}
+@keyframes dBounce{0%,100%{transform:scale(1,.82)}50%{transform:scale(.88,.98)}}
+@keyframes dWiggle{0%,100%{transform:scale(.92) rotate(-9deg)}50%{transform:scale(.92) rotate(9deg)}}
+@keyframes dSpin{0%{transform:scale(.92,.92)}50%{transform:scale(-.92,.92)}100%{transform:scale(.92,.92)}}
+@keyframes dRobot{0%{transform:scale(.92) rotate(0)}20%{transform:scale(.92) rotate(-12deg)}40%{transform:scale(.92) translateY(-5%)}60%{transform:scale(.92) rotate(12deg)}80%{transform:scale(-.92,.92)}}
+@keyframes dFlip{0%,15%{transform:scale(.8) rotate(0)}50%{transform:translateY(-6%) scale(.8) rotate(180deg)}85%,100%{transform:scale(.8) rotate(360deg)}}
+.cf{position:absolute;top:0;width:9px;height:14px;border-radius:2px;opacity:0;animation:cfFall 1.6s linear infinite}
+@keyframes cfFall{0%{opacity:1;transform:translateY(0) rotate(0)}100%{opacity:0;transform:translateY(190px) rotate(420deg)}}
+@media (prefers-reduced-motion:reduce){.dance svg,.cf{animation:none!important}}
 #scr-timer.won #status{color:var(--green)}
 #scr-timer.lost #status{color:var(--text)}
 .bot{display:flex;align-items:center;gap:12px;width:100%;min-height:72px;padding:8px;border-radius:16px;border:2px solid transparent;text-align:left}
@@ -413,10 +454,10 @@ $('sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSh
 const fmtById = id => FORMATS.find(f => f.id === id) || FORMATS[0];
 
 /* ---------- settings ---------- */
-const S = Object.assign({ fmt: '333', stop: 'tap', hold: 550, auto: 0, sound: 1, wake: 1 }, LS.get('stk_set', {}));
+const S = Object.assign({ mode: null, fmt: '333', stop: 'tap', hold: 550, auto: 0, sound: 1, wake: 1 }, LS.get('stk_set', {}));
 const saveS = () => LS.set('stk_set', S);
 
-/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool), b (bot raced, if any), p (player id, '' = guest), up (sent to the server) } */
+/* ---------- times ---------- record: { id, f, ms, at, pen (0|2000), dnf (bool), b (bot raced, if any), vs (another time raced: { k, n: name, ms }), g (the cup, boss battle or Survival it belongs to), gh (ghost race), ch (friend's challenge), p (player id, '' = guest), up (sent to the server) } */
 let TIMES = LS.get('stk_times', []);
 const saveTimes = () => LS.set('stk_times', TIMES);
 const total = r => r.dnf ? Infinity : r.ms + (r.pen || 0);
@@ -482,8 +523,9 @@ function setState(st) {
   }[st];
   $('status').textContent = st === 'done' && raceSay() || msg;
   const showActs = st === 'done' && T.last;
-  $('resetBtn').hidden = st !== 'done';
+  $('resetBtn').hidden = st !== 'done'; if (st === 'done') $('resetBtn').textContent = resetLabel();
   ['penBtn', 'dnfBtn', 'delBtn'].forEach(id => $(id).hidden = !showActs);
+  if (showActs && (T.last.g || T.last.ch) && !T.last.fast) $('delBtn').hidden = true;   // a race in a game can't be taken back
   paintRace();
   if (st !== 'done') { $('pb').classList.remove('on'); $('warn').classList.remove('on'); }
 }
@@ -521,10 +563,10 @@ function stop(at) {
   const prev = bestOf(timesFor(f.id));
   const rec = { id: T.rid || newRid(), f: f.id, ms, at: Date.now(), pen: 0, dnf: false, p: ACTIVE, up: 0 };
   if (f.min && ms < f.min) rec.fast = true;
-  if (T.race) rec.b = T.race.bot.id;
+  if (T.race) Object.assign(rec, T.race.foe.tag);
   TIMES.push(rec); saveTimes(); T.last = rec;
   T.doneLifted = !bothDown();
-  setState('done');
+  setState('done'); if (raceWon(rec)) winDance();
   if (rec.fast) { $('warn').textContent = 'That is faster than the world record. Was it a slip? Tap 🗑 to remove it.'; $('warn').classList.add('on'); }
   else if (prev && ms < total(prev)) { $('pb').classList.add('on'); beep(1760, 0.25, 0.25); }
   else if (!prev && f.id !== 'free') { $('pb').textContent = '⭐ First ' + f.name + ' time!'; $('pb').classList.add('on'); }
@@ -532,7 +574,7 @@ function stop(at) {
 }
 function reset() {
   clearTimeout(T.holdTimer); cancelAnimationFrame(T.raf);
-  T.last = null; showTime(fmtMs(0));
+  settleRun(T.last); T.last = null; showTime(fmtMs(0));
   if (typeof syncSoon === 'function') syncSoon();
   $('pb').textContent = '⭐ New personal best!';
   setState('idle');
@@ -598,13 +640,14 @@ function showPicked(el) {
   if (on && el.clientWidth) { const a = el.getBoundingClientRect(), c = on.getBoundingClientRect(), peek = 28; if (c.left < a.left + peek) el.scrollLeft -= a.left + peek - c.left; else if (c.right > a.right - peek) el.scrollLeft += c.right - a.right + peek; }
 }
 function paintSub() {
-  const el = $('sub'), bot = T.state !== 'done' && curBot(), list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
+  const el = $('sub'), foe = T.state !== 'done' && (T.state === 'running' && T.race ? T.race.foe : curFoe()), line = T.state !== 'done' && modeLine(), list = timesFor(S.fmt), b = bestOf(list), a = ao5(list);
   if (raceOf(T.last)) { el.textContent = raceSub(); return; }
-  if (bot) { el.innerHTML = '<span class="ttb"><i>Time to beat</i> ' + fmtMs((T.state === 'running' && T.race || botRace(bot, S.fmt, nextRid(bot, S.fmt))).ms) + '</span><span class="ttb2">' + (b ? 'Your best ' + fmtMs(total(b)) : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups) + '</span>'; return; }
+  if (foe) { el.innerHTML = '<span class="ttb"><i>Time to beat</i> ' + fmtMs(foe.ms) + '</span><span class="ttb2">' + (line ? esc(line) : b ? 'Your best ' + fmtMs(total(b)) : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups) + '</span>'; return; }
+  if (line) { el.textContent = line; return; }
   el.textContent = list.length ? 'Best\u00a0' + (b ? fmtMs(total(b)) : '—') + '  ·  Avg\u00a0of\u00a05\u00a0' + (a == null ? '—' : fmtMs(a)) + '  ·  ' + list.length + '\u00a0run' + (list.length === 1 ? '' : 's') : fmtById(S.fmt).name + ' · ' + fmtById(S.fmt).cups;
 }
 function renderTimerInfo() {
-  renderFormats($('fmts'), S.fmt, f => { if (T.state === 'running') return; S.fmt = f; saveS(); reset(); renderTimerInfo(); });
+  renderFormats($('fmts'), S.fmt, pickFmt);
   const list = timesFor(S.fmt), b = bestOf(list);
   paintSub();
   const last = list.slice(list.slice(-5).some(r => r.ms >= 60000) ? -3 : -5).reverse();   // long times: three fit on one line
@@ -624,12 +667,12 @@ function renderTimes() {
   $('tlist').innerHTML = list.slice().reverse().slice(0, 300).map(r => {
     const d = new Date(r.at);
     return '<div class="row"><div class="t">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + '</div><div class="d">' + d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) +
-      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + (raceWon(r) ? ' <span class="tag">🤖 beat ' + esc(botById(r.b).name) + '</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Remove">🗑</button></div>';
+      (r.pen ? ' <span class="tag">+2</span>' : '') + (r === b ? ' <span class="tag pb">PB</span>' : '') + (r.fast ? ' <span class="tag">check</span>' : '') + (raceWon(r) ? ' <span class="tag">' + (r.vs ? { ghost: '👻', surv: '🛡️', chal: '⚔️' }[r.vs.k] || '🏁' : '🤖') + ' beat ' + esc(raceOf(r).name) + '</span>' : '') + '</div><button class="x" data-id="' + r.id + '" aria-label="Remove">🗑</button></div>';
   }).join('');
   $('tlist').querySelectorAll('.x').forEach(btn => btn.onclick = () => {
     const r = TIMES.find(x => x.id === btn.dataset.id); if (!r) return;
     openSheet('<h2>Remove this time?</h2>' + (r.up ? '<p class="muted">It stays on the leaderboard and in your trophies; this only removes it from this list.</p>' : '') + '<p class="muted">' + (r.dnf ? 'DNF' : fmtMs(total(r))) + ' · ' + esc(fmtById(r.f).name) + ' · ' + new Date(r.at).toLocaleString() + '</p><div class="sheetbtns"><button class="btn" id="shNo">Keep</button><button class="btn main" id="shYes">Remove</button></div>',
-      () => { $('shNo').onclick = closeSheet; $('shYes').onclick = () => { TIMES = TIMES.filter(x => x !== r); if (T.last === r) T.last = null; saveTimes(); closeSheet(); renderTimes(); renderTimerInfo(); toast('Time removed'); }; });
+      () => { $('shNo').onclick = closeSheet; $('shYes').onclick = () => { TIMES = TIMES.filter(x => x !== r); if (T.last === r) { settleRun(r); T.last = null; } saveTimes(); closeSheet(); renderTimes(); renderTimerInfo(); toast('Time removed'); }; });
   });
 }
 
@@ -661,7 +704,7 @@ $('resFile').onchange = async e => {
     const d = JSON.parse(await f.text());
     if (d.app !== 'stackpulse' || !Array.isArray(d.times)) throw 0;
     const have = new Set(TIMES.map(r => r.id)); let added = 0;
-    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast, p: String(r.p || ''), up: r.up ? 1 : 0, b: botById(r.b) ? r.b : undefined }); added++; }
+    for (const r of d.times) if (r && r.id && !have.has(r.id) && typeof r.ms === 'number' && FORMATS.some(x => x.id === r.f)) { TIMES.push({ id: String(r.id), f: r.f, ms: r.ms, at: +r.at || Date.now(), pen: r.pen ? 2000 : 0, dnf: !!r.dnf, fast: !!r.fast, p: String(r.p || ''), up: r.up ? 1 : 0, b: botById(r.b) ? r.b : undefined, vs: r.vs && typeof r.vs.ms === 'number' && typeof r.vs.n === 'string' ? { k: String(r.vs.k), n: r.vs.n.slice(0, 20), ms: r.vs.ms } : undefined, g: r.g && typeof r.g === 'object' ? r.g : undefined, gh: r.gh ? 1 : undefined, ch: typeof r.ch === 'string' ? r.ch : undefined }); added++; }
     if (Array.isArray(d.players)) for (const pl of d.players) if (pl && /^[a-f0-9]{32}\.[a-f0-9]{32,64}$/.test(pl.key || '') && !PLAYERS.some(x => x.key === pl.key)) { PLAYERS.push({ key: pl.key, id: pl.key.slice(0, 32), name: String(pl.name || 'Player').slice(0, 16), avatar: pl.avatar || defaultLook(), backedUp: 1 }); added++; }
     savePlayers(); renderWho();
     TIMES.sort((a, b) => a.at - b.at); saveTimes(); renderTimerInfo(); storeLine();
@@ -747,7 +790,7 @@ function reportInfo() {
     'Screen: ' + screen.width + 'x' + screen.height + ', window ' + innerWidth + 'x' + innerHeight,
     'Page: ' + (scr ? scr.id.replace('scr-', '') : '?'),
     'Online: ' + (navigator.onLine === false ? 'no' : 'yes'),
-    'Times on this phone: ' + TIMES.length + ' · Players: ' + PLAYERS.length + (ACTIVE ? '' : ' (guest)') + ' · Waiting to send: ' + TIMES.filter(r => r.p && !r.up).length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state + ' · Bot: ' + (curBot() ? curBot().name : 'none'),
+    'Times on this phone: ' + TIMES.length + ' · Players: ' + PLAYERS.length + (ACTIVE ? '' : ' (guest)') + ' · Waiting to send: ' + TIMES.filter(r => r.p && !r.up).length + ' · Format: ' + fmtById(S.fmt).name + ' · Stop by: ' + S.stop + ' · Hold: ' + S.hold + 'ms · Timer: ' + T.state + ' · Playing: ' + (mode() ? mode().k + ' ' : '') + (curFoe() ? curFoe().name : 'no race'),
     'Time: ' + new Date().toString(),
     'Browser: ' + ua
   ].join('\n');
@@ -772,7 +815,8 @@ $('repBtn').onclick = reportSheet;
 </script>
 <script>/*__INCLUDE welcome.js__*/</script>
 <script>/*__INCLUDE botscene.js__*/</script>
-<script>/*__INCLUDE bots.js__*/</script>
+<script>/*__INCLUDE bots.js__*/
+/*__INCLUDE games.js__*/</script>
 <script>/*__INCLUDE players.js__*/</script>
 </body>
 </html>
