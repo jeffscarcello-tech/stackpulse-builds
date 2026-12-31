@@ -1,6 +1,7 @@
 # Gold, the Store and deleting a saved time (fresh tests/devserver.mjs).
 import asyncio, sys, os
 from playwright.async_api import async_playwright
+import no_news
 sys.path.insert(0, os.path.dirname(__file__))
 import games
 from games import ok, phone, fails

@@ -4,6 +4,8 @@ import json, base64, subprocess, os, re
 here = os.path.dirname(os.path.abspath(__file__)); out = os.path.join(here, '..', 'dist'); os.makedirs(out, exist_ok=True)
 v = json.load(open(os.path.join(here, 'version.json')))
 build, label = v['build'], v['label']
+from whatsnew import whats_new
+news_head, news_sw = whats_new(here, build, 'stackpulse_lastbuild')   # the lines at Update now (news.json)
 assert re.fullmatch(r'[A-Za-z0-9._-]{3,40}', build), 'bad build name'
 assert "'" not in label and '"' not in label, 'no quotes in label'
 sub = lambda t: t.replace('__BUILD__', build).replace('__LABEL__', label)
@@ -16,6 +18,7 @@ def include(m):
     return t
 html = re.sub(r'/\*__INCLUDE ([a-z/]+\.js)__\*/', include, html)
 sw = sub(open(os.path.join(here, 'sw.js')).read())
+html = html.replace('</head>', news_head + '</head>', 1); sw += news_sw
 svg = open(os.path.join(here, 'icon.svg')).read()
 def png(size, square=False):
     src = svg.replace('rx="112" ', '') if square else svg
