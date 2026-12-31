@@ -103,7 +103,7 @@ const popQueue = []; let popping = false;
 function unlockText(id) { const u = UNLOCKS.filter(x => x.ach === id); return u.length ? ' · Unlocked a new avatar item!' : ''; }
 function showPops() {
   if (popping || !popQueue.length) return;
-  if (danceT || T.state === 'running' || T.state === 'ready' || T.state === 'hold') { setTimeout(showPops, 1500); return; }
+  if (danceT || ST.on || T.state === 'running' || T.state === 'ready' || T.state === 'hold') { setTimeout(showPops, 1500); return; }
   popping = true;
   const x = popQueue.shift(), el = $('pop');
   el.innerHTML = '<span class="pi">' + x.icon + '</span><span><b>' + esc(x.title) + '</b><small>' + esc(x.sub) + '</small></span>';
@@ -141,7 +141,7 @@ async function switchTo(id) {
 function removePlayer(p) {
   openSheet('<h2>Remove ' + esc(p.name) + ' from this phone?</h2><p class="muted">Their progress stays online. To get them back you need their saved key (code, link or file).</p>' + (p.backedUp ? '' : '<p style="color:var(--yellow);font-weight:800;margin-top:8px">⚠️ You have not saved this player’s key yet. Without it, ' + esc(p.name) + ' is gone for good.</p>') +
     '<div class="sheetbtns"><button class="btn" id="rmNo">Keep</button><button class="btn main" id="rmYes">Remove from this phone</button></div>',
-    () => { $('rmNo').onclick = closeSheet; $('rmYes').onclick = () => { PLAYERS = PLAYERS.filter(x => x !== p); savePlayers(); if (ACTIVE === p.id) { ACTIVE = ''; LS.set('stk_active', ''); } closeSheet(); reset(); renderTimerInfo(); renderWho(); toast(p.name + ' removed from this phone'); }; });
+    () => { $('rmNo').onclick = closeSheet; $('rmYes').onclick = () => { PLAYERS = PLAYERS.filter(x => x !== p); savePlayers(); storyDrop(p.id); if (ACTIVE === p.id) { ACTIVE = ''; LS.set('stk_active', ''); } closeSheet(); reset(); renderTimerInfo(); renderWho(); toast(p.name + ' removed from this phone'); }; });
 }
 
 /* ---------- move / save a player: link, share, file, code ---------- */
@@ -244,7 +244,7 @@ function editPlayer(p) {
             const j = await api('player/new', { name, avatar: look });
             const np = { key: j.key, id: j.player.id, name: j.player.name, avatar: j.player.avatar, backedUp: 0 };
             PLAYERS.push(np); savePlayers(); setMe(j.player);
-            if (first) { for (const r of TIMES) if (!r.p) { r.p = np.id; r.up = 0; } saveTimes(); }   // the first player takes over this phone's guest times
+            if (first) { for (const r of TIMES) if (!r.p) { r.p = np.id; r.up = 0; } saveTimes(); storyMove('', np.id); }   // the first player takes over this phone's guest times
             ACTIVE = np.id; LS.set('stk_active', ACTIVE); closeSheet(); reset(); renderTimerInfo(); renderWho(); syncSoon();
             toast('Welcome, ' + np.name + '!');
             const pend = LS.get('stk_pending_friend', ''); if (pend) setTimeout(() => friendsSheet(pend), 600);
@@ -400,4 +400,4 @@ const firstTime = needsWelcome();   // decided before anything below is saved
 })();
 { const M = mode(), r = M && mine().filter(x => M.g ? x.g && x.g.id === M.g.id : x.ch && x.ch === M.id).pop(); if (r) settleRun(r); }   // closed on a finished run: count it
 setState('idle'); renderTimerInfo(); renderWho(); wake(); syncSoon(1500); setTimeout(checkAsks, 1200);
-window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, friendOne, checkAsks, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, playSheet, storeSheet, itemSheet, deleteTime, dailyNow, dels: () => DELS, welcomeOn: () => welcomeOn };
+window.__STK = { T, S, down, padsChanged, start, stop, reset, fmtMs, ao5, bestOf, total, getTimes: () => TIMES, getPlayers: () => PLAYERS, active: () => ACTIVE, reportInfo, reportUrl, reportSheet, go, FORMATS, sync, importKey, friendsSheet, friendOne, checkAsks, addFriend, editPlayer, playersSheet, movePlayer, renderBoard, renderTrophies, showWelcome, playSheet, storeSheet, itemSheet, deleteTime, dailyNow, dels: () => DELS, welcomeOn: () => welcomeOn, ST, SD, LAND, WORLD, storyOpen, storyClose, stMenu, stWorld, stFight, stWin, stLand, stShop, stVs, stTalk };

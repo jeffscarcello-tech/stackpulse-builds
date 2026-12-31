@@ -2,13 +2,14 @@
 // plus players, runs, leaderboards and achievements (rules in meta.js, shared with the app).
 import { FORMATS, BOARD_FORMATS, MAX_RUN_MS, ACH, XP_RUN, XP_CLEAN, XP_PB, XP_DAY, levelFor, lookLockedBy, botById, botUnlocked, botRace, botXp, botGold, botsBeaten, CLOSE_MS, newGame, gameOk, gameStep, cupById, cupOpen, newDaily, fixDaily, dailyStep, XP_DAILY, XP_MORE, XP_AGAIN, cleanGear, CHAL_TRIES, GOLD, achGold, bossGold, shopById, unlockedLook, fromTimes, fromRank } from './meta.js';
 // ---------- Settings ----------
-const LOADER = 'l12';                 // loader version (shown in /api/health)
+const LOADER = 'l13';                 // loader version (shown in /api/health)
 const APP_KIND = 'stackpulse';       // only StackPulse app files can be installed here
 const ADMIN_MAX_TRIES = 5;           // wrong admin passwords before that network address is locked out
 const ADMIN_LOCK_MIN = 30;           // lockout length in minutes
 const NEW_PLAYERS_PER_HOUR = 6;      // new players one network address may make per hour
 const NEW_PLAYERS_PER_DAY = 20;      // ... and per day
 const RUNS_PER_DAY = 1500;           // most runs one player can send in a day
+const STORY_SAVES_PER_DAY = 2000;    // most storyline saves one player can send in a day
 const DELETES_PER_DAY = 300;         // most saved times one player can delete in a day
 const BOARD_SIZE = 50;               // rows on each leaderboard
 const MAX_FRIENDS = 100;             // friends per player
@@ -70,7 +71,9 @@ async function tables(db) {
     db.prepare('CREATE INDEX IF NOT EXISTS chals_a ON chals (a, res)'),
     /* runfx: what a run gave (JSON: x XP, g gold, pb, gh, b bot beaten, c close win), so deleting it can take the same back. owned: Store items and what was paid; gold left = st.gold - the sum of cost. */
     db.prepare('CREATE TABLE IF NOT EXISTS runfx (pid TEXT NOT NULL, rid TEXT NOT NULL, d TEXT NOT NULL, PRIMARY KEY (pid, rid))'),
-    db.prepare('CREATE TABLE IF NOT EXISTS owned (pid TEXT NOT NULL, item TEXT NOT NULL, cost INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pid, item))')
+    db.prepare('CREATE TABLE IF NOT EXISTS owned (pid TEXT NOT NULL, item TEXT NOT NULL, cost INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (pid, item))'),
+    /* stories: a copy of each player's storyline save (the app makes and reads it; here it is only text). n goes up with every save. */
+    db.prepare('CREATE TABLE IF NOT EXISTS stories (pid TEXT PRIMARY KEY, n INTEGER NOT NULL, d TEXT NOT NULL, at INTEGER NOT NULL)')
   ]);
   tablesReady = true;
 }
@@ -518,7 +521,24 @@ async function api(request, env, op, url) {
   if (op === 'board') return board(request, env, url);
   if (op === 'chals' || op.startsWith('chals/')) return chalApi(request, env, op.slice(6).replace(/^\//, ''));
   if (op === 'friends' || op.startsWith('friends/')) return friendsApi(request, env, op.slice(8).replace(/^\//, ''));
+  if (op === 'story') return story(request, env);
   return json({ error: 'not_found' }, 404);
+}
+
+/* ---------- the storyline save ----------
+   Nothing in it touches XP, gold, trophies or the boards, so it is kept as the app sent it. The highest n wins: an older phone can't undo a newer game. */
+const STORY_MAX = 6000;
+async function story(request, env) {
+  const db = env.DB, p = await auth(request, db); if (!p) return json({ error: 'no_player' }, 401);
+  const old = await db.prepare('SELECT n, d FROM stories WHERE pid = ?1').bind(p.id).first();
+  if (request.method !== 'POST') return json({ d: old ? JSON.parse(old.d) : null });
+  if (await hit(db, 'story:' + p.id, STORY_SAVES_PER_DAY, 86400000)) return json({ error: 'slow_down' }, 429);
+  const b = await body(request), d = b && b.d;
+  if (!d || typeof d !== 'object' || Array.isArray(d) || !Number.isInteger(d.n) || d.n < 1 || d.n > 1e9) return json({ error: 'bad_request' }, 400);
+  const text = JSON.stringify(d); if (text.length > STORY_MAX) return json({ error: 'too_big' }, 413);
+  if (old && old.n >= d.n) return json({ n: old.n, kept: false });
+  await db.prepare('INSERT INTO stories (pid, n, d, at) VALUES (?1, ?2, ?3, ?4) ON CONFLICT (pid) DO UPDATE SET n = ?2, d = ?3, at = ?4 WHERE stories.n < ?2').bind(p.id, d.n, text, Date.now()).run();
+  return json({ n: d.n, kept: true });
 }
 
 /* ---------- /admin: manual install (backup path; updates normally come from GitHub) ---------- */
