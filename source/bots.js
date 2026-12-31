@@ -7,7 +7,7 @@ function robotSVG(col, px) {
     C(-13, -161, 6.5, col, 0) + C(13, -161, 6.5, col, 0) + C(-11, -163, 2, '#fff', 0) + C(15, -163, 2, '#fff', 0) +
     PN('M-14,-136 H14 M-14,-140 V-132 M-5,-140 V-132 M5,-140 V-132 M14,-140 V-132', 'none', ' stroke="' + INK + '" stroke-width="2.4" stroke-linecap="round"') + '</svg>';
 }
-const botFace = (b, px) => b.robot ? '<span class="av" style="width:' + px + 'px;height:' + px + 'px">' + robotSVG(b.robot, px) + '</span>' : avatarHtml(b.look, px);
+const botFace = (b, px) => b.mon ? '<span class="av" style="width:' + px + 'px;height:' + px + 'px">' + storyMon(b.mon, px) + '</span>' : b.robot ? '<span class="av" style="width:' + px + 'px;height:' + px + 'px">' + robotSVG(b.robot, px) + '</span>' : avatarHtml(b.look, px);
 const myStats = () => { const p = activeP(); return p && meCache(p.id) || { st: {}, ach: {} }; };
 const myOwn = () => (myStats().st || {}).own || {};
 const botOpen = b => botUnlocked(b, myStats().ach || {}, myOwn());
@@ -51,13 +51,15 @@ function raceAt(R, el) { const run = R.ms - R.drop, half = run / 2; return el < 
 function raceTick(el) {
   const R = T.race; if (!R || !$('raceFill')) return;
   if (R.fin) { sceneDraw(1, 0, true, el); return; }
+  if (R.foe.mon && el < R.ms) { $('raceFill').style.width = 100 * el / R.ms + '%'; $('raceNow').textContent = 'Time left ' + ((R.ms - el) / 1000).toFixed(1) + '\u00a0s'; sceneDraw(el / R.ms, 0, false, el); return; }
   $('raceFill').style.width = 100 * raceAt(R, el) + '%';
   const run = R.ms - R.drop, oops = R.drop && el >= run / 2 && el < run / 2 + R.drop, p = raceAt(R, el);
   $('raceNow').textContent = oops ? 'Dropped a cup!' : sceneUp(S.fmt)(p) ? 'Stacking up' : 'Stacking down';
   sceneDraw(p, oops ? (el - run / 2) / R.drop : 0, false);
-  if (el >= R.ms) { R.fin = true; $('raceBar').classList.add('fin'); $('raceNow').textContent = 'Done in ' + fmtMs(R.ms); beep(330, 0.2, 0.2); }
+  if (el >= R.ms) { R.fin = true; $('raceBar').classList.add('fin'); $('raceNow').textContent = (R.foe.mon ? 'Time’s up at ' : 'Done in ') + fmtMs(R.ms); beep(330, 0.2, 0.2); }
 }
 function raceSay() {
+  if (ST.run) return storySay();
   const x = raceOf(T.last); if (!x) return T.last && dailySay() || '';
   if (T.last.fast) return 'Too fast to count as a race';
   const g = gameSay(); if (g) return g;
@@ -65,7 +67,7 @@ function raceSay() {
   const d = Math.abs(total(T.last) - x.ms), by = d < 10 ? d + '\u00a0ms' : fmtMs(d, 2) + (d < 60000 ? '\u00a0s' : '');
   return x.won ? (d ? '🏆 You beat ' + x.name + ' by ' + by : '🏆 A tie! It counts as your win') : capFirst(x.name) + ' won by ' + by;
 }
-function raceSub() { const g = gameSub(); if (g) return g; const x = raceOf(T.last), d = dailySay(); if (!x.bot || d) return capFirst(x.name) + '’s\u00a0time\u00a0' + fmtMs(x.ms) + (d ? '  ·  ' + d : ''); const n = allWins(x.bot.id); return x.bot.name + '’s\u00a0time\u00a0' + fmtMs(x.ms) + '  ·  ' + (n ? n + '\u00a0win' + (n === 1 ? '' : 's') + ' so far' : 'No wins yet'); }
+function raceSub() { if (ST.run) return storySub(); const g = gameSub(); if (g) return g; const x = raceOf(T.last), d = dailySay(); if (!x.bot || d) return capFirst(x.name) + '’s\u00a0time\u00a0' + fmtMs(x.ms) + (d ? '  ·  ' + d : ''); const n = allWins(x.bot.id); return x.bot.name + '’s\u00a0time\u00a0' + fmtMs(x.ms) + '  ·  ' + (n ? n + '\u00a0win' + (n === 1 ? '' : 's') + ' so far' : 'No wins yet'); }
 
 /* the button (before a run) and the bar (during one) */
 function paintRace() {
@@ -73,11 +75,12 @@ function paintRace() {
   scr.toggle('race', !!x && !T.last.fast); scr.toggle('won', !!x && x.won); scr.toggle('lost', !!x && !x.won);
   $('raceBtn').hidden = st !== 'idle';
   $('raceBar').hidden = !live || !['hold', 'ready', 'running'].includes(st);
-  const show = $('raceBar').hidden ? null : st === 'running' ? T.race.foe : b;
+  const show = ST.run ? (st === 'running' && T.race ? T.race.foe : curFoe()) : $('raceBar').hidden ? null : st === 'running' ? T.race.foe : b;
   if (st !== 'done') paintSub();
   if (st !== 'done' || !x || !x.won) danceEnd();
-  if (!danceT) sceneShow(show); if (show && st !== 'running') sceneDraw(0, 0, false);
-  if (st === 'idle') {
+  if (!danceT) sceneShow(show); if (show && st !== 'running') { if (ST.run && x) sceneEnd(show, x.won); else sceneDraw(0, 0, false); }
+  if (st === 'idle' && ST.run) { const m = storyButton(); $('raceBtn').innerHTML = m[0] + ' <b>' + m[1] + '</b>'; }
+  else if (st === 'idle') {
     const m = modeButton(), day = dailyNow();
     $('raceBtn').innerHTML = m ? (b && !b.ghost && b.name !== 'The clock' ? botFace(b, 32) : m[0]) + '<b>' + esc(m[1]) + '</b><small>' + esc(m[2]) + '</small>' : b ? botFace(b, 32) + '<b>vs ' + esc(b.name) + '</b><small>Change</small>' : '🎮 <b>Play</b><small>' + (chalCount() ? '⚔️ ' + chalCount() + ' waiting' : '📅 ' + dailyLeft(day)) + '</small>';
   }
@@ -111,4 +114,4 @@ function botSheet() {
       });
     });
 }
-$('raceBtn').onclick = playSheet;
+$('raceBtn').onclick = () => ST.run ? storyBack() : playSheet();

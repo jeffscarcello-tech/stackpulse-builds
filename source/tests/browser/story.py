@@ -1,0 +1,115 @@
+# The storyline, played from the start to the boss with real runs on the timer (fresh tests/devserver.mjs).
+import asyncio, sys, os
+from playwright.async_api import async_playwright
+U = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
+OUT = os.path.join(os.path.dirname(__file__), 'out'); os.makedirs(OUT, exist_ok=True)
+fails = []
+def ok(c, m):
+    print(('PASS ' if c else 'FAIL ') + m)
+    if not c: fails.append(m)
+async def run(b, w, h):
+    ctx = await b.new_context(viewport={'width': w, 'height': h}, is_mobile=w < 900, has_touch=w < 900, accept_downloads=True)
+    pg = await ctx.new_page(); pg.set_default_timeout(6000); errs = []; pg.on('pageerror', lambda e: errs.append(str(e))); t = f'{w}x{h}: '
+    await pg.add_init_script("localStorage.getItem('stk_welcome') || localStorage.setItem('stk_welcome','1')")
+    await pg.goto(U); await pg.wait_for_timeout(500)
+    js = pg.evaluate
+    async def txt(q): return ' '.join((await pg.inner_text(q)).split())
+    async def click(q): await pg.click(q); await pg.wait_for_timeout(100)
+    async def shot(n): await pg.screenshot(path=f'{OUT}/story_{n}_{w}.png')
+    # a real run on the pads (keyboard), moving the clock instead of waiting
+    async def stack(ms='win'):
+        await pg.keyboard.down('Space'); await pg.wait_for_timeout(600); await pg.keyboard.up('Space')
+        return await js("ms => { const bt = T.race && T.race.ms, m = ms === 'win' ? bt - 60 : ms === 'lose' ? bt + 420 : ms; T.t0 = performance.now() - m; stop(T.t0 + m); return bt; }", ms)
+    async def place(x, y): await js("([x, y]) => WORLD.test.move(x, y)", [x, y]); await pg.wait_for_timeout(120)
+    async def talk():   # say yes until nobody is talking
+        for _ in range(8):
+            if not await js("!!$('stTalk') && !$('stTalk').hidden"): return
+            await pg.click('#stTalk .go')
+    async def fight(ms='win', limit=40):   # pick the best attack each turn until it ends
+        for i in range(limit):
+            a = await js("() => { const s = ST.s, b = ST.b, t = SD.stats(s); const storm = SD.ATK[4]; if (s.lv >= 4 && b.en >= SD.enNeed(s, storm)) return 'storm'; if (s.lv >= 3 && s.hp < t.hp * .5) return 'tower'; return 'slam'; }")
+            await pg.click(f'[data-a={a}]'); await stack(ms); await pg.click('#resetBtn'); await pg.click('#stNext')
+            pgn = await js('ST.page')
+            if pgn != 'fight': return pgn
+        return 'too long'
+    ok(await js('!ST.on && ST.page === ""'), t + 'the story stays closed until it is opened')
+    await click('#raceBtn'); ok('Storyline' in await txt('#pStory'), t + 'Storyline is on the Play sheet'); await click('#pStory'); ok('Golden Cup' in await txt('#story'), t + 'it opens with the story')
+    await click('#stNo'); ok(await js("!ST.on && getComputedStyle($('story')).display === 'none' && $('raceBtn').offsetParent !== null"), t + 'Not now goes back to the timer')
+    await js('storyOpen()'); await click('#stGo')
+    # difficulty from one stack, for someone with no times
+    ok(await pg.locator('.st-pick').count() == 6 and 'Stack 3-3-3 once' in await txt('.st-pick'), t + 'six ways to set the difficulty'); await shot('diff')
+    await js("S.fmt = '66'; renderTimerInfo()"); await click('[data-d="0"]'); ok(await js("ST.run.k === 'warm' && S.fmt === '333'") and 'sets the difficulty' in await txt('#sub'), t + 'no times yet: one 3-3-3 first')
+    await js('storyBack()'); ok(await js("ST.page === 'diff' && S.fmt === '66' && !ST.run"), t + 'and you can go back'); await click('[data-d="0"]')
+    await stack(500); ok('Too fast' in await txt('#status') and await txt('#resetBtn') == 'Go again', t + 'a slip does not set it'); await click('#resetBtn'); ok(await js("ST.run.k === 'warm' && T.state === 'idle' && TIMES.length === 0"), t + 'and the slip is not kept')
+    await stack(9000); ok('sets your speed' in await txt('#status'), t + 'after the stack: ' + await txt('#status')); await click('#resetBtn')
+    ok(await js("ST.s.diff === 0 && ST.s.par['333'] === 9900 && ST.s.par['363'] > 9900 && S.fmt === '66' && ST.page === 'world' && TIMES.length === 1"), t + 'the monsters are set from it, and the timer is back on 6-6')
+    ok('Sam' in await txt('#stTalk'), t + 'Sam says hello'); await pg.wait_for_function('WORLD.test.ready()'); await pg.wait_for_timeout(200); await shot('talk'); await talk()
+    # walking: keys, drag, tap
+    x0 = await js('ST.s.y'); await pg.keyboard.down('ArrowUp'); await pg.wait_for_timeout(500); await pg.keyboard.up('ArrowUp'); x1 = await js('ST.s.y'); ok(x1 < x0 - 30, t + f'arrow keys walk ({x0} to {x1})'); await pg.wait_for_timeout(100); ok(await js('T.state') == 'idle', t + 'and the timer behind stays still')
+    x0 = await js('ST.s.x'); await pg.mouse.move(w * .4, h * .7); await pg.mouse.down(); await pg.mouse.move(w * .4 + 50, h * .7, steps=4); await pg.wait_for_timeout(400); ok(await js("$('stJoy').classList.contains('live')"), t + 'the stick shows under the finger'); await pg.mouse.up(); x1 = await js('ST.s.x'); ok(x1 > x0 + 25, t + f'dragging walks ({x0} to {x1})')
+    await pg.wait_for_timeout(150); x0 = await js('ST.s.x'); x1 = await js('ST.s.x'); ok(x0 == x1, t + 'letting go stops')
+    await place(600, 1690); await pg.mouse.click(w / 2 - 60, await js("(() => { const [Z, D, X, Y] = WORLD.test.scale(); return (1690 - Y) * Z; })()")); await pg.wait_for_timeout(900); x1 = await js('ST.s.x'); ok(500 < x1 < 590, t + f'a tap walks there ({x1})')
+    g = await js('ST.s.gold'); await place(600, 1520); ok(await js('ST.s.gold') == g + 2, t + 'a coin is picked up once'); await place(600, 1522); ok(await js('ST.s.gold') == g + 2, t + 'not twice')
+    # Sam's first quest
+    await place(480, 1575); ok(await txt('#stAct') == '💬 Talk', t + 'near Sam the button says Talk'); await click('#stAct'); await talk(); ok(await js('ST.s.q') == 1 and '0 of 3' in await txt('#stQ'), t + 'quest: ' + await txt('#stQ')); await shot('world')
+    # a fight by walking into a monster
+    await js("(() => { stWorld(1); const m = WORLD.test.mons().find(m => m.t === 'slosh'); WORLD.test.move(m.x + 60, m.y); })()"); await pg.wait_for_function("ST.page === 'fight'", timeout=8000); ok('Slosh' in await txt('.st-box.foe'), t + 'a Slosh that sees you starts a fight'); await shot('fight')
+    tm = await txt('[data-a=jab] em'); await click('[data-a=jab]'); ok(await js("$('story').className === 'story' && S.fmt === '333'") and abs(await js('curFoe().ms') / 1000 - float(tm)) < .006, t + f'the timer has the time from the card ({tm})')
+    await click('#raceBtn'); ok(await txt('[data-a=jab] em') == tm, t + 'going back does not change it'); await pg.click('[data-a=wall]', force=True); await pg.wait_for_timeout(100); ok(await js("ST.page") == 'fight' and 'level 2' in await txt('#toast'), t + 'a locked attack says when it opens')
+    await click('[data-a=jab]'); bt = await stack('lose'); ok('faster' in await txt('#status') and await pg.is_hidden('#delBtn'), t + 'lost: ' + await txt('#status')); await click('#resetBtn')
+    ok('Too slow' in await txt('.st-big') and await js('ST.s.hp < 40 && ST.b.hp < ST.b.max'), t + 'too slow: it hits you, and you still do some damage'); await shot('slow'); await click('#stNext')
+    await click('[data-a=jab]'); await stack(8000); ok('Critical' in await txt('#status'), t + 'won: ' + await txt('#status')); await click('#penBtn'); ok('Critical' not in await txt('#status'), t + '+2 counts: ' + await txt('#status')); await click('#penBtn'); await click('#dnfBtn'); ok('DNF' in await txt('#status'), t + 'DNF counts: ' + await txt('#status')); await click('#dnfBtn'); await shot('done')
+    hp = await js('ST.b.hp'); await click('#resetBtn'); ok('CRITICAL' in await txt('.st-big') or 'Knocked' in await txt('.st-big'), t + 'faster than usual is critical'); ok(await js('ST.b.hp') < hp and await js('ST.b.en') == 2, t + 'damage and energy'); await shot('hit'); await click('#stNext')
+    if await js("ST.page") == 'fight': ok(await fight() == 'win', t + 'the first Slosh is beaten')
+    ok('You won' in await txt('#story') and await js("ST.s.kills.slosh === 1 && ST.s.down.length === 1 && ST.s.xp === 18"), t + 'XP and a win'); await shot('win'); await click('#stKeep')
+    ok(await js("ST.page === 'world' && WORLD.test.mons().filter(m => m.t === 'slosh').length === 4"), t + 'it is gone from the meadow')
+    ok(await js("mine().filter(r => r.vs && r.vs.k === 'story').length") >= 2, t + 'the stacks are saved as times')
+    # losing
+    await js("ST.s.hp = 1; stFight('slosh', 'm2')"); await click('[data-a=jab]'); await stack('lose'); await click('#resetBtn'); await click('#stNext'); ok(await js("ST.page === 'lose' && ST.s.hp === SD.stats(ST.s).hp && !ST.s.down.includes('m2')") and await pg.locator('#stEase').count() == 0, t + 'losing: awake at the fountain, nothing lost'); await click('#stGo')
+    await js("ST.s.hp = 1; stFight('slosh', 'm2')"); await click('[data-a=jab]'); await stack('lose'); await click('#resetBtn'); await click('#stNext'); await shot('lose'); p0 = await js("ST.s.par['333']"); await click('#stEase'); ok(await js("ST.s.par['333']") > p0 and await js('ST.s.lose') == 0, t + 'twice in a row: easier monsters are offered'); await js("ST.s.par = SD.matchPar({ 333: [9000] })")
+    # two more, then Sam
+    for i in (2, 3): await js("i => stFight('slosh', 'm' + i)", i); ok(await fight() == 'win', t + f'Slosh {i} beaten'); await click('#stKeep')
+    ok(await js('ST.s.q') == 2, t + 'three beaten: back to Sam'); await place(480, 1575); await click('#stAct'); await talk(); ok(await js("ST.s.q === 3 && ST.s.on.hands === 'grips' && ST.s.lv >= 2"), t + 'Sam gives gloves, gold and XP')
+    # fountain, chest, items
+    await js('ST.s.hp = 5'); await place(690, 1665); await click('#stAct'); ok(await js("ST.s.hp === SD.stats(ST.s).hp && ST.s.down.length === 0 && WORLD.test.mons().length === LAND.mons.length"), t + 'the fountain heals and the monsters return')
+    await place(1050, 1340); await click('#stAct'); ok('Picnic Cape' in await txt('#stTalk'), t + 'a chest with a cape'); await shot('chest'); await click('#stTalk .go'); ok(await js("ST.s.on.back === 'cape' && ST.s.open.includes('c2')"), t + 'and it can be worn'); await js("stWorld()"); await place(1050, 1340); ok(await pg.is_hidden('#stAct'), t + 'an open chest stays open')
+    await js("ST.s.hp = 10; stFight('wobblet', 'm6')"); await click('#stItems'); await click('[data-use=juice]'); ok(await js('ST.s.hp > 20 && !ST.s.bag.juice'), t + 'berry juice heals'); await click('#stItems'); await js("ST.s.bag.syrup = 1"); await click('[data-use=syrup]'); ok('each turn' in await txt('#toast'), t + 'one item a turn'); await click('#itX')
+    await click('#stRun'); ok(await js("ST.page === 'world'"), t + 'running away works')
+    # a cup trial
+    await place(170, 1010); await click('#stAct'); await click('#stTalk .go'); pts = await js('ST.s.pts'); await stack('lose'); ok('So close' in await txt('#status'), t + 'trial missed: ' + await txt('#status')); await click('#resetBtn'); await click('#stTalk .go'); await stack('win'); await click('#resetBtn'); ok(await js('ST.s.pts') == pts + 1, t + 'trial done: a skill point'); await click('#stTalk .go')
+    # skills
+    ok(await js("ST.page === 'menu'") and 'skill point' in await txt('.st-pts'), t + 'on to the skills'); await click('[data-k=heavy]'); await click('#skGo'); ok(await js('ST.s.sk.heavy') == 1, t + 'a skill is learned'); await click('[data-k=streak]'); ok(await pg.is_disabled('#skGo'), t + 'Hot Streak waits for Heavy Cups 2'); await shot('skills')
+    for tab in ('hero', 'bag', 'map', 'opt'): await click(f'[data-t={tab}]'); await shot('menu_' + tab)
+    # the shop
+    await click('#stBack'); await js('ST.s.gold = 60'); await place(868, 1545); ok('Shop' in await txt('#stAct'), t + 'Cleo has a shop'); await click('#stAct'); await click('[data-b=sturdy]'); ok(await js("ST.s.gold === 5 && ST.s.on.cups === 'sturdy'"), t + 'buying cups puts them on'); await click('[data-b=band]'); ok('more gold' in await txt('#toast') and await js("!ST.s.own.band && ST.s.gold === 5"), t + 'too dear: ' + await txt('#toast')); await shot('shop'); await click('#stBack')
+    # Stackjaw and the bridge
+    await js("while (ST.s.lv < 4) SD.addXp(ST.s, 50); ST.s.hp = SD.stats(ST.s).hp"); await place(640, 582); await click('#stAct'); ok('Stackjaw' in await txt('#story h1'), t + 'Stackjaw blocks the bridge'); await shot('vs'); await click('#stGo'); r = await fight(); ok(r == 'win', t + 'Stackjaw beaten'); ok('Tooth' in await txt('#story'), t + 'and drops his tooth'); await click('#stWear')
+    ok(await js("ST.s.q === 4 && ST.s.on.charm === 'tooth' && !LAND.blocked(640, 505, ST.s)"), t + 'the bridge is open')
+    await js('stWorld(9e6)'); await place(640, 575); await pg.keyboard.down('ArrowUp'); await pg.wait_for_timeout(1300); await pg.keyboard.up('ArrowUp'); y = await js('ST.s.y'); ok(y < 460, t + f'walking over the bridge ({y})')
+    # Wes
+    await js("ST.s.hp = SD.stats(ST.s).hp"); await place(600, 262); await click('#stAct'); await click('#stGo'); await click('[data-a=slam]'); ok(await js("!!$('scBody') && !$('scene').hidden"), t + 'Wes stacks his own cups while you race'); await shot('wes'); await stack('lose'); await shot('wes_done'); await click('#resetBtn'); await click('#stNext')
+    r = await fight(); ok(r == 'win', t + 'Wobbly Wes beaten'); await click('#stWear'); ok('Sippy Meadow is safe' in await txt('#story'), t + 'the land is saved'); await shot('land'); await click('#stMap'); ok('Piece 1' in await pg.text_content('.st-map'), t + 'the map knows')
+    await click('#stBack'); await place(600, 262); await click('#stAct'); ok('rematch' in await txt('#stTalk'), t + 'Wes offers a rematch'); await click('#stTalk [data-k="0"]')
+    # leaving and coming back, with a player
+    s0 = await js('JSON.stringify([ST.s.lv, ST.s.gold, ST.s.own, ST.s.sk, ST.s.won])'); await click('#stMn'); await click('#opExit'); ok(await js("!ST.on && T.state === 'idle' && S.fmt === '66' && !document.body.className.includes('story')") and await pg.is_visible('#raceBtn'), t + 'out of the story, the timer is as it was')
+    await js("editPlayer(null)"); await pg.fill('#edName', 'Stacy'); await click('#edGo' if await pg.locator('#edGo').count() else '#sheetBox .btn.main'); await pg.wait_for_timeout(500); ok(await js("!!ACTIVE && !!stAll()[ACTIVE] && !stAll()['']"), t + 'the first player takes over the guest’s story')
+    await js('storyOpen()'); await pg.wait_for_function("ST.page === 'world'"); ok(await js('JSON.stringify([ST.s.lv, ST.s.gold, ST.s.own, ST.s.sk, ST.s.won])') == s0, t + 'the story carries on'); await click('#stMn'); await click('#opExit'); await pg.wait_for_timeout(300)
+    n = await js("(async () => (await api('story')).d.n)()"); ok(n == await js('stAll()[ACTIVE].n'), t + 'a copy is on the server'); await js("localStorage.removeItem('stk_story')"); await js('storyOpen()'); await pg.wait_for_function("ST.page === 'world'"); ok(await js('JSON.stringify([ST.s.lv, ST.s.gold, ST.s.own, ST.s.sk, ST.s.won])') == s0, t + 'another phone gets it from there')
+    # changing the difficulty keeps everything
+    await click('#stMn'); await click('#opDiff'); await click('[data-d="5"]'); ok(await js("ST.s.diff === 5 && ST.s.par['333'] === SD.levelPar(5)['333'] && ST.s.lv >= 5"), t + 'Expert, with everything kept'); await click('#stMn'); await click('#opMatch'); ok(await js("ST.s.diff === 0"), t + 'and back to matched')
+    # keys: Escape for the menu and out of it, Enter to act
+    await pg.keyboard.press('Escape'); ok(await js("ST.page") == 'menu', t + 'Escape opens the menu'); await pg.keyboard.press('Escape'); ok(await js("ST.page") == 'world', t + 'and closes it')
+    # start again keeps the times
+    n = await js('TIMES.length'); await click('#stMn'); await click('#opNew'); await click('#itY'); await click('#stGo'); await click('[data-d="1"]'); ok(await js("ST.s.lv === 1 && ST.s.diff === 1 && ST.s.n > 5") and await js('TIMES.length') == n, t + 'starting again: new hero, times kept')
+    await talk(); await js('storyClose()'); await pg.reload(); await pg.wait_for_timeout(500); ok('carry on' in (await js("(playSheet(), $('pStory').innerText)")), t + 'the Play sheet says to carry on')
+    ok(not errs, t + 'no page errors ' + str(errs)); await ctx.close()
+async def main():
+    async with async_playwright() as p:
+        b = await p.chromium.launch(executable_path=os.environ.get('CHROME') or None)
+        for w, h in [(390, 844), (375, 667), (1280, 800)]:
+            if os.environ.get('ONLY') and os.environ['ONLY'] != f'{w}x{h}': continue
+            try: await run(b, w, h)
+            except Exception as e: ok(False, f'{w}x{h}: stopped: ' + str(e)[:400])
+        await b.close()
+    print('\n' + ('ALL PASSED' if not fails else f'{len(fails)} FAILED:\n' + '\n'.join(fails))); sys.exit(1 if fails else 0)
+asyncio.run(main())

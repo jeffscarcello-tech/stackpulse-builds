@@ -4,7 +4,7 @@
      ghost | daily { day } | cup, boss, surv { g: the game before this run, seen: last run counted } | chal { id, f, ms, n, look, gear, left } */
 const dayOf = t => { const d = new Date(t); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const raceFmt = () => BOARD_FORMATS.includes(S.fmt) ? S.fmt : '333';
-function mode() { const M = S.mode; return M && M.p === ACTIVE && !(M.k === 'daily' && M.day !== dayOf(Date.now())) ? M : null; }
+function mode() { if (ST.run) return null; const M = S.mode; return M && M.p === ACTIVE && !(M.k === 'daily' && M.day !== dayOf(Date.now())) ? M : null; }
 const setMode = M => { S.mode = M ? Object.assign({ p: ACTIVE }, M) : null; saveS(); };
 const myLook = () => activeP() ? activeP().avatar : defaultLook();
 const myLevel = () => { const p = activeP(), me = p && meCache(p.id); return me ? me.level : 1; };
@@ -50,6 +50,7 @@ const foeBot = (b, x, more) => Object.assign({}, b, { key: 'b' + b.id, bot: b, m
 const foeTime = (k, n, ms, more) => Object.assign({ key: k, name: n[0].toUpperCase() + n.slice(1), say: n, bot: null, ms, drop: 0, tag: { vs: { k, n, ms } } }, more);
 const hearts = (n, all) => '❤️'.repeat(Math.max(0, n)) + '🖤'.repeat(Math.max(0, all - n));
 function curFoe(rid) {
+  if (ST.run) return storyFoe();
   const f = S.fmt, M = mode(); if (!BOARD_FORMATS.includes(f)) return null;
   const bot = (b, more) => foeBot(b, botRace(b, f, rid || nextRid(b, f)), more);
   if (M && M.g && M.g.f === f) {
@@ -76,6 +77,7 @@ function modeButton() {
 }
 /* the second line before a race */
 function modeLine() {
+  if (ST.run) return storyLine();
   const M = mode(); if (!M) return '';
   if (M.g) { const g = M.g, b = g.k === 'surv' ? null : curFoe(); return g.k === 'surv' ? 'Survival · your record ' + plural(survBest(g.f), 'round') : gameName(g) + (g.k === 'cup' ? ' · next is ' + (b ? b.name : '') : ' · first to ' + bossNeed(g.c)); }
   if (M.k === 'ghost') return bestMs(S.fmt) == null ? 'Finish a run first, then race it' : 'Your own best time';
@@ -103,6 +105,7 @@ function gameSub() {
   return '';
 }
 function resetLabel() {
+  if (ST.run) return storyLabel();
   const M = mode(), r = T.last; if (!M || !r) return 'Reset';
   if (M.g && gameRun(M)) { const g = liveGame(); return r.fast ? 'Go again' : !g.over ? 'Next race' : g.won ? 'Done' : 'Try again'; }
   if (M.k === 'chal' && r.ch === M.id) return r.fast || (!raceWon(r) && M.left > 1) ? 'Try again' : 'Done';
@@ -132,7 +135,7 @@ function leaving(go) {
 function play(M, f) { if (T.state === 'running') return; leaving(() => { reset(); if (f) S.fmt = f; setMode(M); closeSheet(); setState('idle'); go('timer'); }); }
 const startGame = (k, c) => { const f = raceFmt(); play(fresh(k, c, f), f); };
 function pickFmt(f) {
-  if (T.state === 'running' || f === S.fmt) return;
+  if (ST.run || T.state === 'running' || f === S.fmt) return;
   leaving(() => { reset(); S.fmt = f; const M = mode(); if (M && M.g) setMode(BOARD_FORMATS.includes(f) ? fresh(M.k, M.g.c, f) : null); else if (M && M.k === 'chal') setMode(null); saveS(); reset(); renderTimerInfo(); });
 }
 function startDaily() {
@@ -150,7 +153,7 @@ const playRow = (id, icon, name, text, more) => '<button class="item" id="' + id
 function playSheet() {
   if (T.state === 'running') return;
   const d = dailyNow(), G = dailyGoal(d), f = raceFmt(), nm = esc(fmtById(f).name), st = myStats().st || {}, best = bestMs(f), M = mode(), wait = chalCount();
-  openSheet('<h2>Play</h2><div class="card day' + (d.i ? ' ok' : '') + '">' + playRow('pDaily', G.icon, d.i ? 'Challenge ' + (d.i + 1) : 'Daily challenge', esc(G.text) + ' · +' + dailyWin(d.i).xp + ' XP, +' + dailyWin(d.i).gold + ' ' + COIN, '<span class="prog"><i style="width:' + Math.round(100 * Math.min(1, d.n / G.n)) + '%"></i></span><small>' + dailyLeft(d) + (d.i ? ' · ✓ ' + d.i + ' done today' : '') + '</small>') + '</div><div class="card">' +
+  openSheet('<h2>Play</h2><div class="card day' + (d.i ? ' ok' : '') + '">' + playRow('pDaily', G.icon, d.i ? 'Challenge ' + (d.i + 1) : 'Daily challenge', esc(G.text) + ' · +' + dailyWin(d.i).xp + ' XP, +' + dailyWin(d.i).gold + ' ' + COIN, '<span class="prog"><i style="width:' + Math.round(100 * Math.min(1, d.n / G.n)) + '%"></i></span><small>' + dailyLeft(d) + (d.i ? ' · ✓ ' + d.i + ' done today' : '') + '</small>') + '</div><div class="card advc">' + playRow('pStory', '📖', 'Storyline', stAll()[ACTIVE] ? 'Level ' + (+stAll()[ACTIVE].lv || 1) + ' hero · carry on in Sippy Meadow' : 'Explore, fight monsters with real stacks, beat the boss') + '</div><div class="card">' +
     playRow('pBot', '🤖', 'Race a bot', 'Pick from ' + BOTS.length + ' opponents') +
     playRow('pGhost', '👻', 'Race your ghost', best == null ? 'Finish a ' + nm + ' run first' : 'Beat your own ' + nm + ' best, ' + fmtMs(best)) +
     playRow('pCup', '🏆', 'Tournament cups', 'Beat 4 bots in a row to win a cup') +
@@ -162,7 +165,7 @@ function playSheet() {
     '<div class="sheetbtns">' + (M || curBot() ? '<button class="btn" id="pNone">Just me, no race</button>' : '') + '<button class="btn" id="pClose">Close</button></div>',
     box => {
       box.scrollTop = 0;
-      $('pDaily').onclick = startDaily; $('pBot').onclick = botSheet; $('pCup').onclick = cupSheet; $('pBoss').onclick = bossSheet; $('pSurv').onclick = survSheet; $('pChal').onclick = chalSheet; $('pGear').onclick = gearSheet; $('pStore').onclick = () => storeSheet(); $('pClose').onclick = closeSheet;
+      $('pDaily').onclick = startDaily; $('pStory').onclick = storyOpen; $('pBot').onclick = botSheet; $('pCup').onclick = cupSheet; $('pBoss').onclick = bossSheet; $('pSurv').onclick = survSheet; $('pChal').onclick = chalSheet; $('pGear').onclick = gearSheet; $('pStore').onclick = () => storeSheet(); $('pClose').onclick = closeSheet;
       $('pGhost').onclick = () => { if (best == null) toast('Finish a ' + fmtById(f).name + ' run first, then race it'); else play({ k: 'ghost' }, f); };
       if ($('pNone')) $('pNone').onclick = () => { leaving(() => { S.bot = 0; play(null); }); };
     });

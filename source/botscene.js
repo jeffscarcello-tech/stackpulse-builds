@@ -30,6 +30,8 @@ function sceneSteps(f) {
 const scCup = col => '<path d="M-10.5,0 L-7,-18 L7,-18 L10.5,0 Z" fill="' + col + '" stroke="' + INK + '" stroke-width="1.6" stroke-linejoin="round"/><path d="M-9.6,-3.6 H9.6" stroke="' + INK + '" stroke-opacity=".35" stroke-width="1.4"/><path d="M-4.6,-15 L-6,-6" stroke="#fff" stroke-opacity=".6" stroke-width="1.6" stroke-linecap="round"/>';
 const scKey = (b, f) => b.key + f + JSON.stringify([b.gear || myGear(), b.look || 0]);
 function sceneBuild(b, f) {
+  if (b.mon) { sceneMon(b); SC.key = scKey(b, f); SC.f = f; return; }
+  SC.mon = null;
   const plan = sceneSteps(f), body = b.robot ? '#7d84a0' : TOPC[b.look.topColor][1], skin = b.robot ? '#d8dbe8' : SKIN[b.look.skin][1];
   const mineOr = b.gear || myGear(), cols = gearItem('cups', mineOr.cups).c, tab = gearItem('table', mineOr.table).c;
   const hud = b.hud ? b.hud.map((t, i) => '<text x="6" y="' + (b.small ? [20, 42] : [18, 46])[i] + '" font-size="' + (b.small ? 13 : [13, 26][i]) + '" font-weight="900" fill="' + (i && !b.small ? '#ffd23f' : '#fff') + '">' + esc(t) + '</text>').join('') : '';
@@ -45,6 +47,7 @@ function sceneBuild(b, f) {
 const scMix = (a, b, t) => ({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
 /* p: how far through; drop: 0 to 1 while a dropped cup is being fetched; ended: the bot has finished */
 function sceneDraw(p, drop, ended, el) {
+  if (SC.mon) { sceneMonDraw(p, ended, el); return; }
   if (!$('scBody')) return;
   const { states, moved, grp } = sceneSteps(SC.f), N = moved.length, s = Math.min(N, p * N), i = Math.min(N - 1, Math.floor(s)), fr = s - i, t = fr * fr * (3 - 2 * fr);
   const at = c => { const q = scMix(states[i][c], states[i + 1][c], t); if (moved[i].cup === c) q.y -= Math.sin(Math.PI * t) * 9; return q; };
@@ -68,6 +71,21 @@ function sceneDraw(p, drop, ended, el) {
   $('scBody').setAttribute('transform', 'translate(0,' + (p > 0 && !ended && !drop ? Math.sin(s * Math.PI) * 1.6 : 0).toFixed(1) + ')');
   const say = drop > 0 ? 'Oops!' : ended ? 'Done!' : ''; $('scSay').setAttribute('visibility', say ? 'visible' : 'hidden'); if (say) $('scTxt').textContent = say;
 }
+/* the storyline's monsters and cup trials: the monster comes closer as its time runs out */
+const storyMon = (id, px) => id === 'trial' ? '<svg viewBox="-42 -66 84 76" width="' + px + '" height="' + px + '" aria-hidden="true">' + SA.pyramid(0, 0, 3, 24, 20, ['#ff3d84', '#ffd23f', '#2f7bff']) + '</svg>' : '<svg viewBox="' + { slosh: '-64 -112 128 128', wobblet: '-52 -100 104 104', jaw: '-86 -164 172 172' }[id] + '" width="' + px + '" height="' + px + '" aria-hidden="true">' + SA.M[id]() + '</svg>';
+function sceneMon(b) {
+  SC.mon = b.mon; const bar = (x, y, w, v, c, t, n) => '<text x="' + x + '" y="' + (y - 5) + '" font-size="13" font-weight="900" fill="#fff">' + esc(n) + '</text><rect x="' + x + '" y="' + y + '" width="' + w + '" height="15" rx="7.5" fill="#0b0820" stroke="#2e2668" stroke-width="2"/><rect x="' + x + '" y="' + y + '" width="' + Math.max(0, w * v).toFixed(1) + '" height="15" rx="7.5" fill="' + c + '"/><text x="' + (x + w / 2) + '" y="' + (y + 11.5) + '" font-size="11.5" font-weight="800" fill="#fff" stroke="#0b0820" stroke-width="3" paint-order="stroke" text-anchor="middle">' + t + '</text>', B = b.bars;
+  $('scene').innerHTML = '<svg viewBox="0 0 360 168" aria-hidden="true">' + SA.plat(180, 146, 84, '#8fe57a') + '<g id="scBoom" visibility="hidden">' + SA.spikes(180, 100, 50, 86, 14, '#ffd23f') + '</g><g id="scMon">' + (b.mon === 'trial' ? SA.pyramid(0, 0, 3, 40, 33, ['#ff3d84', '#ffd23f', '#2f7bff']) : SA.G(0, 0, { slosh: 1.1, wobblet: 1.25, jaw: .84 }[b.mon], SA.M[b.mon]())) + '</g>' + (B ? '<g class="hp">' + bar(4, 24, 100, B[1], '#ff6a4d', B[2], B[0]) + bar(256, 24, 100, B[3], '#1fb862', B[4], 'You') + '</g>' : '') + '</svg>';
+}
+function sceneMonDraw(p, ended, el) {
+  const g = $('scMon'); if (!g) return; $('scBoom').setAttribute('visibility', 'hidden'); const w = p > 0 ? Math.sin((el || 0) / (ended ? 60 : 260 - 150 * p)) : 0, still = SC.mon === 'trial', k = still ? 1 : 1 + .16 * p;
+  g.setAttribute('transform', 'translate(180,' + (150 + 6 * p * (still ? 0 : 1)) + ') rotate(' + (still ? 0 : w * (2 + 4 * p)).toFixed(2) + ') scale(' + k.toFixed(3) + ')');
+}
+/* the run is over: hit, or the monster gets its hit in (a boss that is a bot just finishes or stops) */
+function sceneEnd(b, won) {
+  if (!b.mon) { sceneDraw(won ? .72 : 1, 0, !won, 0); return; }
+  sceneMonDraw(won ? 0 : 1, false, 0); if (won && b.mon !== 'trial') { $('scBoom').setAttribute('visibility', 'visible'); $('scMon').setAttribute('transform', 'translate(184,152) rotate(14) scale(.96)'); }
+}
 const sceneUp = f => { const m = sceneSteps(f).moved; return p => m[Math.min(m.length - 1, Math.floor(p * m.length))].up; };
 /* the drawing fills the space above the words and the time (the logo and patterns are hidden during a race), so nothing else moves */
 function scenePlace() {
@@ -79,6 +97,6 @@ addEventListener('resize', scenePlace);
 function sceneShow(b) {
   const on = !!b; document.body.classList.toggle('racing', on); $('scene').hidden = !on;
   if (!on) return;
-  if (SC.key !== scKey(b, S.fmt) || !$('scBody')) sceneBuild(b, S.fmt);
+  if (SC.key !== scKey(b, S.fmt) || !$(b.mon ? 'scMon' : 'scBody')) sceneBuild(b, S.fmt);
   scenePlace();
 }

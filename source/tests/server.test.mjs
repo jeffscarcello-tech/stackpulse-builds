@@ -322,6 +322,18 @@ x = await call('friends/answer', { key: emma, body: { code: maxCode, yes: true }
   { const u = UNLOCKS.find(q => M.fromTimes(q.ach)); if (u) { await db.prepare('UPDATE players SET avatar = ?2, ach = ?3, st = json_set(st, ?4, 1) WHERE id = ?1').bind(d.slice(0, 32), JSON.stringify(Object.assign({}, look, { [u.key]: u.value })), JSON.stringify({ [u.ach]: 5 }), '$.x').run(); await send(d, '363', 9000, day, {}, 'zz01'); x = await del(d, 'zz01'); assert.notEqual(x.j.player.avatar[u.key], u.value); } }
   await send(d, '363', 9000, day, {}, 'pre18'); await db.prepare("DELETE FROM runfx WHERE rid = 'pre18'").run(); x = await del(d, 'pre18'); assert.equal(x.j.gone, true); assert.equal(x.j.player.st.best['363'], undefined);
 }
+// ---- the storyline save (v0.19): the newest wins, only its owner sees it, and it gives nothing ----
+{
+  const mk = async (name, ip) => (await call('player/new', { ip, body: { name, avatar: look } })).j.key;
+  const a = await mk('Storya', '8.8.9.1'), b = await mk('Storyb', '8.8.9.2'), post = (key, d) => call('story', { key, body: { d } });
+  assert.equal((await call('story', {})).status, 401); assert.equal((await call('story', { key: a })).j.d, null);
+  assert.equal((await post(a, { v: 1, n: 5, lv: 3 })).j.kept, true); assert.deepEqual((await call('story', { key: a })).j.d, { v: 1, n: 5, lv: 3 });
+  assert.equal((await post(a, { v: 1, n: 5, lv: 1 })).j.kept, false, 'the same number is not newer'); assert.equal((await post(a, { v: 1, n: 4, lv: 1 })).j.n, 5); assert.equal((await call('story', { key: a })).j.d.lv, 3);
+  assert.equal((await post(a, { v: 1, n: 6, lv: 4 })).j.n, 6); assert.equal((await call('story', { key: b })).j.d, null, 'nobody else’s');
+  for (const bad of [null, [], 'x', { n: 0 }, { n: 1.5 }, { lv: 2 }, { n: 1e12 }]) assert.equal((await post(a, bad)).status, 400);
+  assert.equal((await post(a, { n: 9, junk: 'x'.repeat(7000) })).status, 413);
+  const p = (await call('me', { key: a })).j.player; assert.equal(p.xp, 0); assert.equal(p.st.story, undefined);
+}
 // rate limit on new players
 let last; for (let i = 0; i < 8; i++) last = await call('player/new', { ip: '7.7.7.7', body: { name: 'Kid' + i, avatar: look } });
 assert.equal(last.status, 429);

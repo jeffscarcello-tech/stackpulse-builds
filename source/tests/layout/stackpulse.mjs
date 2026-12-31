@@ -41,7 +41,7 @@ async function open({ ua, hash = '', noSeed } = {}) {
   await page.goto(U + hash); await page.waitForTimeout(700); return page;
 }
 /* back to a known place from anywhere, then the screen */
-const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardBy = 'time'; boardRange = 'week'; S.bot = 0; S.mode = null; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
+const base = (s, f = '333') => p => p.evaluate(async ([s, f]) => { if (ST.on) storyClose(); localStorage.removeItem('stk_story'); if (welcomeOn) closeWelcome(); closeSheet(); clearTimeout(toast._t); document.getElementById('toast').style.display = 'none'; document.getElementById('upd').classList.remove('on'); swWaiting = null; const pop = document.getElementById('pop'); pop.classList.remove('on'); pop.innerHTML = ''; down.L.clear(); down.R.clear(); cancelAnimationFrame(T.raf); T.state = 'idle'; padsChanged(); S.fmt = f; boardF = f; timesFmt = f; boardScope = 'all'; boardBy = 'time'; boardRange = 'week'; S.bot = 0; S.mode = null; reset(); go(s); renderWho(); await new Promise(r => setTimeout(r, 350)); }, [s, f]);
 const M = m => `setMode(${m}); setState('idle');`, HOLD = "setState('ready'); padL.classList.add('down'); padR.classList.add('down');";
 const won = (f, m, more = '') => on('timer', `${M(m)} (() => { const keep = TIMES.slice(); start(); const m = T.race.ms - 20; T.t0 = performance.now() - m; stop(T.t0 + m); ${more}; TIMES = keep; saveTimes(); clearTimeout(syncTimer); })()`, f);
 const on = (s, code, f) => async p => { await base(s, f)(p); await p.evaluate(code); await p.waitForTimeout(350); };
@@ -49,6 +49,22 @@ const on = (s, code, f) => async p => { await base(s, f)(p); await p.evaluate(co
 const done = (ms, f, more = '') => on('timer', `(() => { const keep = TIMES.slice(); S.fmt = '${f}'; T.state = 'ready'; setState('ready'); start(); T.t0 = performance.now() - ${ms}; stop(T.t0 + ${ms}); ${more}; TIMES = keep; saveTimes(); clearTimeout(syncTimer); })()`, f);
 const toastOn = m => `toast(${JSON.stringify(m)}); clearTimeout(toast._t)`;
 const big = HARD ? 599999 : 4321;
+/* the storyline: opened with a save (new, or one far along with everything), then the screen */
+const FULL = "s.lv = 9; s.xp = 40; s.hp = 57; s.gold = 12345; s.pts = 3; SD.GEAR.forEach(g => { s.own[g.id] = 1; s.on[g.slot] = g.id; }); s.bag = { juice: 12, syrup: 12 }; s.sk = { quick: 3, heavy: 3, grip: 2, double: 1 }; s.kills = { slosh: 123, wobblet: 45 }; s.q = 4; s.won = { jaw: 1 };";
+const story = (code, more = '') => async p => { await base('timer')(p); await p.evaluate(`(async () => { const s = SD.newSave(0, SD.matchPar({ 333: [${HARD ? 599999 : 9000}] })); ${HARD ? FULL : 's.q = 1;'} ${more}; const all = {}; all[ACTIVE] = s; LS.set('stk_story', all); await storyOpen(); ${code} })()`); await p.waitForTimeout(500); };
+const fightDone = (ms, more = '') => story(`stFight('jaw', ''); stStack({ k: 'fight', a: SD.ATK[1] }, '363'); const keep = TIMES.slice(); start(); T.t0 = performance.now() - ${ms}; stop(T.t0 + ${ms}); TIMES = keep; saveTimes(); clearTimeout(syncTimer); ${more}`);
+const at = (x, y) => `WORLD.test.move(${x}, ${y});`;
+const storyScreens = [
+  ['start', "stIntro()"], ['how hard', "stDiff()"], ['how hard bottom', "stDiff(); stEl.scrollTop = 1e5; (stEl.querySelector('.st-body') || stEl).scrollTop = 1e5"], ['meadow', ''], ['by Sam', at(480, 1575)], ['Sam talks', at(480, 1575) + 'stAct()'], ['at the boss', at(600, 262)], ['chest', at(1050, 1340) + 'stAct()'], ['trial sign', at(170, 1010) + 'stAct()'],
+  ['before a boss', "stVs('wes')"], ['fight', "stFight('slosh', 'm1')"], ['boss fight', "stFight('wes', '')"], ['fight items', "stFight('wobblet', 'm6'); stItems()"],
+  ['won', "stFight('slosh', 'm1'); stWin()"], ['won, level up and gear', "ST.s.xp = SD.xpNeed(ST.s.lv) - 1; ST.s.own = {}; stFight('jaw', ''); stWin()"], ['land saved', 'stLand()'], ['lost', "ST.s.lose = 1; stFight('jaw', ''); stLose()"],
+  ...['hero', 'skills', 'bag', 'map', 'opt'].flatMap(m => [['menu ' + m, `stMenu('${m}')`], ['menu ' + m + ' bottom', `stMenu('${m}'); (stEl.querySelector('.st-body') || stEl).scrollTop = 1e5`]]), ['shop', 'stShop()'], ['shop bottom', "stShop(); (stEl.querySelector('.st-body') || stEl).scrollTop = 1e5"],
+  ['hit', "stFight('jaw', ''); stHit(SD.ATK[1], " + (HARD ? 599999 : 8123) + ", 9000, { dmg: 123, crit: true, won: true, twice: true, heal: 12, hurt: 0 })"], ['too slow', "stFight('wes', ''); stHit(SD.ATK[2], 98765, 9000, { dmg: 7, won: false, hurt: 12, blocked: true, wind: true })"]
+].map(([n, code]) => ({ name: 'Story ' + n, go: story(code) })).concat([
+  { name: 'Timer story warm-up', go: story("stDiff(); stStack({ k: 'warm' }, '333')") }, { name: 'Timer story trial', go: story("stStack({ k: 'trial', id: 't1', f: '363', ms: 12345 }, '363')") },
+  { name: 'Timer story fight', go: story("stFight('slosh', 'm1'); stStack({ k: 'fight', a: SD.ATK[0] }, '333')") }, { name: 'Timer story fight ready', go: story("stFight('wes', ''); stStack({ k: 'fight', a: SD.ATK[1] }, '363'); " + HOLD) },
+  { name: 'Finished story hit', go: fightDone(7000) }, { name: 'Finished story too slow', go: fightDone(HARD ? 599999 : 98765) }, { name: 'Finished story DNF', go: fightDone(7000, "document.getElementById('dnfBtn').click()") }, { name: 'Finished story too fast', go: fightDone(500) }
+]);
 let screens = [
   ...FMTS.map(f => ({ name: 'Timer ' + f, go: base('timer', f) })),
   { name: 'Timer holding', go: on('timer', "setState('hold'); padL.classList.add('down'); padR.classList.add('down')", '1101') },
@@ -112,7 +128,7 @@ let screens = [
   { name: 'New player', go: on('timer', 'editPlayer(null)') },
   { name: 'Add from code', go: on('timer', 'addFromCode()') },
   { name: 'Report a problem', go: on('settings', 'reportSheet()') },
-  { name: 'Welcome first run', go: on('timer', 'showWelcome(null, true)') }
+  { name: 'Welcome first run', go: on('timer', 'showWelcome(null, true)') }, ...storyScreens
 ];
 if (!EMPTY) screens.push(
   { name: 'Edit player', go: on('timer', 'editPlayer(PLAYERS[0])') },
