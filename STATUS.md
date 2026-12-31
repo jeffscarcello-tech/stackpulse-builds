@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261231b (v0.20) | l13 (deployed Dec 31) |
-| Live | https://stackpulse.shotpulse.app | stk-20261231a (v0.19) | l13 (deployed Dec 31) |
+| Live | https://stackpulse.shotpulse.app | stk-20261231b (v0.20) | l13 (deployed Dec 31) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -34,7 +34,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.17 (stk-20261230a, loader l11, live Dec 30 UTC; Jeff said on Dec 29 to go straight to live when ready): seven games from Jeff's "Add all those", all behind the 🎮 Play button on the timer: daily challenge, race your ghost, 4 tournament cups, boss battles, Survival (with its own board), challenge a friend, and cup colours, tables and win dances opened by level. 15 new trophies (62 in all). How it works: README, Games.
 - v0.18 (stk-20261230b, loader l12, live Dec 30; Jeff said "go live when ready"): Jeff's four asks. (1) Any saved time can be deleted later on the Times tab, on any phone. (2) Beating the daily challenge brings the next one at once, as many as they like (+75 XP and 15 gold for the first, +40 and 8 for each one after). (3) XP for beating a bot is 10 for each point of its skill (1 to 10), double the first time. (4) Gold and a Store: hats, glasses, tops, 5 new bots (26 in all, ids 22 to 26), 2 new cups, gear and shelf trophies, 29 items from 40 to 600 gold. 2 new trophies for the new cups (64 in all). How it works: README, Gold and Deleting a time. Offered to Jeff, not built: trophies for 3 challenges in a day and for 50 in all (`spree` and `dailyAll` are already counted).
 - v0.19 (stk-20261231a, loader l13, live Dec 31 with Jeff's yes): the storyline, part 1 (Jeff's ask: an RPG where the bots are bosses). Play, then Storyline: walk around Sippy Meadow, fight monsters with real stacks, gold, XP, skills, gear, a shop, 5 chests, 2 cup trials, Stackjaw on the bridge and the boss Wobbly Wes. Difficulty (Jeff's ask) is set from the player's own best times, or picked: Beginner, Easy, Medium, Hard, Expert; it can be changed any time in the story's Options. About 35 stacks to beat Wes. The other six lands are drawn on the map as "Coming later" and are NOT built. The table `stories` makes itself. How it works: README, Storyline.
-- v0.20 (stk-20261231b, same loader l13, test site only, waiting for Jeff's yes): up to three plain lines on what is new above Update now, and once after updating; never during a solve or in the storyline.
+- v0.20 (stk-20261231b, same loader l13, live Dec 31 with Jeff's yes): up to three plain lines on what is new above Update now, and once after updating; never during a solve or in the storyline.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py, games.py, store.py, story.py) all pass at 320, 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
