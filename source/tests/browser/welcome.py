@@ -1,6 +1,7 @@
 # First-time welcome card: iPhone, Android, computer, Home Screen icon, invite link, player link, saved data, Help button.
 import asyncio, sys, os
 from playwright.async_api import async_playwright
+import no_news
 U = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
 OUT = os.path.join(os.path.dirname(__file__), 'out'); os.makedirs(OUT, exist_ok=True)
 IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1'

@@ -1,6 +1,7 @@
 # Players, sync, leaderboard and trophies against the local site (tests/devserver.mjs on :8787). 390 and 1280 px.
 import asyncio, sys, os
 from playwright.async_api import async_playwright
+import no_news
 U = sys.argv[1] if len(sys.argv) > 1 else 'http://127.0.0.1:8787/'
 OUT = os.path.join(os.path.dirname(__file__), 'out'); os.makedirs(OUT, exist_ok=True)
 fails = []

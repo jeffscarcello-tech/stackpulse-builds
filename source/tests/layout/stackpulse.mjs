@@ -23,6 +23,7 @@ function seed({ HARD, NAME, FMTS }) {
 const pageErrors = [];
 async function open({ ua, hash = '', noSeed } = {}) {
   const ctx = await browser.newContext({ viewport: { width: 320, height: 568 }, hasTouch: true, userAgent: ua, serviceWorkers: 'block' }), page = await ctx.newPage();
+  await page.addInitScript(() => localStorage.setItem('stackpulse_lastbuild', 'off'));   // the what's new card has its own test
   if (!noSeed) { if (EMPTY) await page.addInitScript(() => localStorage.setItem('stk_welcome', '1')); else await page.addInitScript(seed, { HARD, NAME, FMTS }); }
   if (!EMPTY && !noSeed) await page.route('**/api/**', async r => {
     const u = new URL(r.request().url()), look = await page.evaluate(() => PLAYERS[0].avatar), j = b => r.fulfill({ contentType: 'application/json', body: JSON.stringify(b) });
