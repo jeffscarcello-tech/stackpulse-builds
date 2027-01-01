@@ -10,8 +10,8 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 ## Installed
 | Site | Address | App build | Loader |
 |---|---|---|---|
-| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261231c (v0.20.1: what's new shows once) | l13 (deployed Dec 31) |
-| Live | https://stackpulse.shotpulse.app | stk-20261231c (v0.20.1, same file as test) | l13 (deployed Dec 31) |
+| Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20270101a (v0.21: Pyramid Dunes) | l13 (deployed Dec 31) |
+| Live | https://stackpulse.shotpulse.app | stk-20270101a (v0.21, same file as test) | l13 (deployed Dec 31) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
@@ -35,11 +35,12 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - v0.18 (stk-20261230b, loader l12, live Dec 30; Jeff said "go live when ready"): Jeff's four asks. (1) Any saved time can be deleted later on the Times tab, on any phone. (2) Beating the daily challenge brings the next one at once, as many as they like (+75 XP and 15 gold for the first, +40 and 8 for each one after). (3) XP for beating a bot is 10 for each point of its skill (1 to 10), double the first time. (4) Gold and a Store: hats, glasses, tops, 5 new bots (26 in all, ids 22 to 26), 2 new cups, gear and shelf trophies, 29 items from 40 to 600 gold. 2 new trophies for the new cups (64 in all). How it works: README, Gold and Deleting a time. Offered to Jeff, not built: trophies for 3 challenges in a day and for 50 in all (`spree` and `dailyAll` are already counted).
 - v0.19 (stk-20261231a, loader l13, live Dec 31 with Jeff's yes): the storyline, part 1 (Jeff's ask: an RPG where the bots are bosses). Play, then Storyline: walk around Sippy Meadow, fight monsters with real stacks, gold, XP, skills, gear, a shop, 5 chests, 2 cup trials, Stackjaw on the bridge and the boss Wobbly Wes. Difficulty (Jeff's ask) is set from the player's own best times, or picked: Beginner, Easy, Medium, Hard, Expert; it can be changed any time in the story's Options. About 35 stacks to beat Wes. The other six lands are drawn on the map as "Coming later" and are NOT built. The table `stories` makes itself. How it works: README, Storyline.
 - v0.20 (stk-20261231b, same loader l13, live Dec 31 with Jeff's yes): up to three plain lines on what is new above Update now, and once after updating; never during a solve or in the storyline.
+- v0.21 (stk-20270101a, same loader l13, live Jan 1 2027; Jeff said "Just go live"): storyline part 2, Pyramid Dunes. His kids had finished Sippy Meadow and didn't know how to go on (nothing was built past it). Now a gate past Wes opens when he is beaten; the quest box and yellow arrow point to it, opening a finished game offers "Go now", and the Map travels between open lands. In the dunes: Steady Eddie's quests (4 Cupcrabs, 3 Sun Cups), Penny Saver's shop, Captain Cupbeard's tips, Mummugs, the Cuphinx (a riddle every turn, the answer is an attack) and the boss Pyramid Pete. New: weak spots (that attack hits 1.5 times), 10 pieces of gear, fizzy pop, 3 skills, 5 chests, 2 cup trials, quicksand. About 35 stacks. Saves from v0.19 carry on with everything. The gate to Frost Peaks says it is still being built; the other five lands are NOT built.
 - When adding a format: deploy the loader (worker.js + meta.js) to a site BEFORE its app. An older loader refuses the new format's runs, and the app would mark them as sent.
 - Tested: server tests and browser tests (timer.py, players.py, friends.py, welcome.py, bots.py, games.py, store.py, story.py) all pass at 320, 390, 1280 and sideways. Not tested: a real phone with real hands, iPhone Safari multi-touch.
 
 ## Waiting on Jeff
-- Try the storyline on his phone (v0.19): is walking easy, are the monsters' times right for him, is Wes too easy or too hard? Then which land next (Pyramid Dunes is next on the map).
+- How Pyramid Dunes goes for his kids (v0.21): is the way there clear, is Pete too easy or too hard? Then whether to build Frost Peaks (next on the map; its boss is Speedy Skye).
 - Try friends with two real phones and a bot race on a real phone (both live since Dec 28, v0.14).
 - Try the seven games on a real phone (v0.17), and a friend challenge with two phones. Say if Survival drops too fast (12% a round) or a daily goal is too hard.
 - Try deleting a time, the Store and the next-challenge button on a real phone (v0.18), and say if gold comes too fast or too slowly.
@@ -56,7 +57,7 @@ Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghl
 - Worker `stackpulsetest` (DB). Worker `stackpulse-updater` (TEST_DB, HOOK_SECRET, cron */5).
 
 ## Next version numbers
-App: v0.21, build name = the day's date + letter a (stk-YYYYMMDDa). Loader: l14.
+App: v0.22, build name = the day's date + letter a (stk-YYYYMMDDa). Loader: l14.
 
 ## Ideas parked
 - Head-to-head on one phone (two players, split screen), relay/doubles formats, practice drills.

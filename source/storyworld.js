@@ -1,13 +1,43 @@
-/* ---------- StackPulse storyline: Sippy Meadow ----------
-   LAND is where everything is (units are close to phone points). WORLD walks the player around in it on a canvas and says what is close by.
-   Ids of monsters, chests, trials and coins are kept in saves: never move an id to something else. */
-const LAND = (() => {
+/* ---------- StackPulse storyline: the lands, and walking in them ----------
+   BUILT has every land that can be played. LAND is the one the player is in (landGo changes it); units are close to phone points.
+   WORLD walks the player around in LAND on a canvas and says what is close by.
+   Ids of monsters, chests, trials, cups and coins are kept in saves and are shared by all lands: never move an id to something else, and never use one twice.
+   To add a land: a { ... } for makeLand below, its place in SD.LANDS, its quests, talk and shop in story.js, and its arena in SKY. */
+/* d: id, W, H, PATH (the road), things, mons, coins, houses, wall { y0, y1, x0, x1 } (nobody gets past it, except between x0 and x1 where the guard sits), wet(x, y, r), start, wake (after losing), from { land: where you come in }, side (the road to the next gate),
+     bg, plat (colours), sprites(sprite), sign, deco, pyrs (big pyramids), slow(x, y), bubY, ground(tools) */
+function makeLand(d) {
+  const { W, H, PATH, things, mons, coins, houses, wet } = d, pyrs = d.pyrs || [], guard = things.find(t => t.k === 'boss' && t.guard), boss = things.find(t => t.k === 'boss' && !t.guard);
+  const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
+  const lineDist = (P, x, y) => Math.min(...P.slice(1).map((q, i) => segDist(x, y, P[i], q))), pathDist = (x, y) => lineDist(PATH, x, y);
+  /* trees, rocks: the same every time. Gates came later, so they clear their own space instead of moving everything */
+  let seed = d.seed; const rn = () => (seed = seed * 16807 % 2147483647) / 2147483647; let trees = [], rocks = []; const old = things.filter(t => t.k !== 'gate');
+  const free = (x, y, far) => pathDist(x, y) > far && !wet(x, y, 34) && [...old, ...mons, ...coins].every(t => Math.hypot(t.x - x, t.y - y) > 66) && houses.every(h => Math.hypot(h.x - x, h.y - 40 - y) > 105) && pyrs.every(h => Math.abs(h.x - x) > 124 * h.s || y < h.y - 190 * h.s || y > h.y + 40) && [...trees, ...rocks].every(t => Math.hypot(t.x - x, t.y - y) > 62);
+  for (let i = 0; i < 24; i++) for (const x of [26 + rn() * 26, W - 26 - rn() * 26]) { const y = 60 + i * 74 + rn() * 20; if (free(x, y, 60)) trees.push({ x, y, s: .95 + rn() * .3, v: rn() > .5 ? 1 : 0 }); }
+  for (let i = 0; i < 15; i++) { const x = 100 + i * 72 + rn() * 20; for (const y of [70 + rn() * 20, H - 14 - rn() * 12]) if (free(x, y, 70)) trees.push({ x, y, s: .95 + rn() * .3, v: rn() > .5 ? 1 : 0 }); }
+  for (let i = 0; i < 400 && trees.length < d.trees; i++) { const x = 90 + rn() * (W - 180), y = 120 + rn() * (H - 200); if (free(x, y, 72)) trees.push({ x, y, s: .8 + rn() * .4, v: rn() > .5 ? 1 : 0 }); }
+  for (let i = 0; i < 200 && rocks.length < 12; i++) { const x = 90 + rn() * (W - 180), y = 120 + rn() * (H - 200); if (free(x, y, 60)) rocks.push({ x, y, s: .7 + rn() * .4 }); }
+  const clear = t => lineDist(d.side, t.x, t.y) > 48 && things.every(g => g.k !== 'gate' || Math.hypot(g.x - t.x, g.y - 20 - t.y) > 78); trees = trees.filter(clear); rocks = rocks.filter(clear);
+  /* where feet can't go: { x, y, r } */
+  const solid = [...trees.map(t => ({ x: t.x, y: t.y - 4, r: 13 * t.s })), ...rocks.map(t => ({ x: t.x, y: t.y - 6, r: 19 * t.s })), ...houses.flatMap(h => [-36, 0, 36].map(k => ({ x: h.x + k * h.s, y: h.y - 22 * h.s, r: 26 * h.s }))), ...pyrs.flatMap(h => [-70, -35, 0, 35, 70].map(k => ({ x: h.x + k * h.s, y: h.y - 24 * h.s, r: 28 * h.s }))),
+    ...(d.ruins || []).map(t => ({ x: t[0], y: t[1] - 6, r: 15 })), ...things.filter(t => t.k === 'gate').flatMap(t => [-38, 0, 38].map(k => ({ x: t.x + k, y: t.y - 6, r: 17 }))), ...things.filter(t => !['boss', 'gate', 'cup'].includes(t.k)).map(t => ({ x: t.x, y: t.y - (t.k === 'fountain' ? 12 : 4), r: { npc: 14, fountain: 46, chest: 20, trial: 26 }[t.k] }))];
+  const blocked = (x, y, s) => x < 34 || x > W - 34 || y < 96 || y > H - 24 || wet(x, y, 7) || solid.some(o => Math.hypot(o.x - x, o.y - y) < o.r + 9) || (!s.won[guard.id] && Math.hypot(x - guard.x, y - guard.y + 7) < 44) || Math.hypot(x - boss.x, y - boss.y + 5) < 30;
+  /* the road: a line through PATH, round places and side roads, drawn once wide and once narrow */
+  const curve = 'M' + PATH.map((q, i) => i && i < PATH.length - 1 ? [q, [(q[0] + PATH[i + 1][0]) / 2, (q[1] + PATH[i + 1][1]) / 2]] : [q]).map((q, i) => i === 0 ? q[0] : q.length > 1 ? 'Q' + q[0] + ' ' + q[1] : 'L' + q[0]).join(' ');
+  const road = (spots, more, dark, light) => [[66, dark], [58, light]].map(([w, c]) => '<path d="' + curve + '" stroke="' + c + '" stroke-width="' + w + '" fill="none" stroke-linecap="round"/><path d="M' + d.side.map(q => q.join(',')).join(' L') + '" stroke="' + c + '" stroke-width="' + w * .8 + '" fill="none" stroke-linecap="round" stroke-linejoin="round"/>' + spots.map(a => '<ellipse cx="' + a[0] + '" cy="' + a[1] + '" rx="' + (a[2] + (w - 58) / 2) + '" ry="' + (a[3] + (w - 58) / 2) + '" fill="' + c + '"/>').join('') + '<path d="' + more + '" stroke="' + c + '" stroke-width="' + w * .8 + '" stroke-linecap="round"/>').join('');
+  const ground = () => { seed = d.seed2; return d.ground({ rn, road, pathDist, wave: (x, y) => '<path d="M' + x + ',' + y + ' q8,-6 16,0 q8,6 16,0" stroke="#fff" stroke-opacity=".6" stroke-width="3" fill="none" stroke-linecap="round"/>' }); };
+  return Object.assign({}, d, { pyrs, guard, boss, trees, rocks, solid, blocked, pathDist, ground, ruins: d.ruins || [] });
+}
+const listMons = l => l.map(a => ({ id: a[0], t: a[1], x: a[2], y: a[3] })), listCoins = (k, l) => l.map((c, i) => ({ id: k + i, x: c[0], y: c[1] }));
+
+const BUILT = {};
+/* ---- 1: Sippy Meadow ---- */
+BUILT.meadow = (() => {
   const W = 1200, H = 1800, RIVER = { y0: 468, y1: 530, x0: 604, x1: 676 }, POND = { x: 880, y: 1080, rx: 128, ry: 74 };
   const PATH = [[600, 1800], [600, 1640], [600, 1420], [560, 1300], [380, 1210], [310, 1090], [350, 960], [540, 880], [740, 810], [800, 700], [720, 600], [640, 540], [640, 450], [620, 360], [600, 280], [600, 190]];
   const things = [
-    { k: 'npc', id: 'sam', bot: 1, name: 'Sleepy Sam', x: 440, y: 1560 },
-    { k: 'npc', id: 'cleo', bot: 3, name: 'Casual Cleo', x: 868, y: 1500 },
-    { k: 'npc', id: 'quinn', bot: 4, name: 'Quick Quinn', x: 706, y: 1330 },
+    { k: 'npc', id: 'sam', bot: 1, name: 'Sleepy Sam', role: 'quest', x: 440, y: 1560 },
+    { k: 'npc', id: 'cleo', bot: 3, name: 'Casual Cleo', role: 'shop', x: 868, y: 1500 },
+    { k: 'npc', id: 'quinn', bot: 4, name: 'Quick Quinn', role: 'tips', x: 706, y: 1330 },
     { k: 'fountain', id: 'fountain', name: 'Fountain', x: 724, y: 1610 },
     { k: 'chest', id: 'c1', x: 170, y: 1380, gold: 15, bag: { juice: 1 } },
     { k: 'chest', id: 'c2', x: 1050, y: 1300, gear: 'cape' },
@@ -16,37 +46,22 @@ const LAND = (() => {
     { k: 'chest', id: 'c5', x: 420, y: 690, gold: 30, bag: { syrup: 1 } },
     { k: 'trial', id: 't1', f: '363', x: 170, y: 960 },
     { k: 'trial', id: 't2', f: '1101', x: 1040, y: 800 },
-    { k: 'boss', id: 'jaw', x: 640, y: 512 },
-    { k: 'boss', id: 'wes', x: 600, y: 205 }
+    { k: 'boss', id: 'jaw', guard: true, kick: 'Guard of the bridge', x: 640, y: 512 },
+    { k: 'boss', id: 'wes', kick: 'Boss of Sippy Meadow', x: 600, y: 205 },
+    { k: 'gate', id: 'gdunes', to: 'dunes', word: 'Dunes', x: 1128, y: 222 }
   ];
-  const mons = [['m1', 'slosh', 420, 1330], ['m2', 'slosh', 210, 1180], ['m3', 'slosh', 760, 1210], ['m4', 'slosh', 470, 1040], ['m5', 'slosh', 1060, 1450], ['m6', 'wobblet', 640, 740], ['m7', 'wobblet', 960, 690], ['m8', 'wobblet', 250, 790], ['m9', 'wobblet', 330, 370], ['m10', 'wobblet', 900, 380]].map(a => ({ id: a[0], t: a[1], x: a[2], y: a[3] }));
-  const coins = [[600, 1520], [600, 1470], [500, 1262], [450, 1236], [312, 1040], [330, 1000], [610, 855], [660, 838], [786, 660], [752, 624], [640, 420], [634, 390], [300, 1450], [980, 960], [1010, 940], [230, 640], [840, 230], [370, 220]].map((c, i) => ({ id: 'k' + i, x: c[0], y: c[1] }));
+  const mons = listMons([['m1', 'slosh', 420, 1330], ['m2', 'slosh', 210, 1180], ['m3', 'slosh', 760, 1210], ['m4', 'slosh', 470, 1040], ['m5', 'slosh', 1060, 1450], ['m6', 'wobblet', 640, 740], ['m7', 'wobblet', 960, 690], ['m8', 'wobblet', 250, 790], ['m9', 'wobblet', 330, 370], ['m10', 'wobblet', 900, 380]]);
+  const coins = listCoins('k', [[600, 1520], [600, 1470], [500, 1262], [450, 1236], [312, 1040], [330, 1000], [610, 855], [660, 838], [786, 660], [752, 624], [640, 420], [634, 390], [300, 1450], [980, 960], [1010, 940], [230, 640], [840, 230], [370, 220]]);
   const houses = [{ x: 330, y: 1510, s: 1, c: '#ff3d84' }, { x: 890, y: 1450, s: 1, c: '#ff8a2b' }, { x: 960, y: 1640, s: .85, c: '#2f7bff' }, { x: 240, y: 1660, s: .85, c: '#8c4dff' }];
-  const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
-  const pathDist = (x, y) => Math.min(...PATH.slice(1).map((q, i) => segDist(x, y, PATH[i], q)));
   const wet = (x, y, r) => (y > RIVER.y0 - r && y < RIVER.y1 + r && (x < RIVER.x0 + r || x > RIVER.x1 - r)) || Math.hypot((x - POND.x) / (POND.rx + r), (y - POND.y) / (POND.ry + r)) < 1;
-  /* trees, rocks, flowers: the same every time */
-  let seed = 41; const rn = () => (seed = seed * 16807 % 2147483647) / 2147483647, trees = [], rocks = [];
-  const free = (x, y, d) => pathDist(x, y) > d && !wet(x, y, 34) && [...things, ...mons, ...coins].every(t => Math.hypot(t.x - x, t.y - y) > 66) && houses.every(h => Math.hypot(h.x - x, h.y - 40 - y) > 105) && [...trees, ...rocks].every(t => Math.hypot(t.x - x, t.y - y) > 62);
-  for (let i = 0; i < 24; i++) for (const x of [26 + rn() * 26, W - 26 - rn() * 26]) { const y = 60 + i * 74 + rn() * 20; if (free(x, y, 60)) trees.push({ x, y, s: .95 + rn() * .3, v: rn() > .5 ? 1 : 0 }); }
-  for (let i = 0; i < 15; i++) { const x = 100 + i * 72 + rn() * 20; for (const y of [70 + rn() * 20, H - 14 - rn() * 12]) if (free(x, y, 70)) trees.push({ x, y, s: .95 + rn() * .3, v: rn() > .5 ? 1 : 0 }); }
-  for (let i = 0; i < 400 && trees.length < 74; i++) { const x = 90 + rn() * (W - 180), y = 120 + rn() * (H - 200); if (free(x, y, 72)) trees.push({ x, y, s: .8 + rn() * .4, v: rn() > .5 ? 1 : 0 }); }
-  for (let i = 0; i < 200 && rocks.length < 12; i++) { const x = 90 + rn() * (W - 180), y = 120 + rn() * (H - 200); if (free(x, y, 60)) rocks.push({ x, y, s: .7 + rn() * .4 }); }
-  /* where feet can't go: { x, y, r } */
-  const solid = [...trees.map(t => ({ x: t.x, y: t.y - 4, r: 13 * t.s })), ...rocks.map(t => ({ x: t.x, y: t.y - 6, r: 19 * t.s })), ...houses.flatMap(h => [-36, 0, 36].map(d => ({ x: h.x + d * h.s, y: h.y - 22 * h.s, r: 26 * h.s }))),
-    ...things.filter(t => t.k !== 'boss').map(t => ({ x: t.x, y: t.y - (t.k === 'fountain' ? 12 : 4), r: { npc: 14, fountain: 46, chest: 20, trial: 26 }[t.k] }))];
-  const blocked = (x, y, s) => x < 34 || x > W - 34 || y < 96 || y > H - 24 || wet(x, y, 7) || solid.some(o => Math.hypot(o.x - x, o.y - y) < o.r + 9) || (!s.won.jaw && Math.hypot(x - 640, y - 505) < 44) || Math.hypot(x - 600, y - 200) < 30;
-  function ground() {
-    const p = SA.p, ST = SA.ST; let s = '<rect width="' + W + '" height="' + H + '" fill="#6fd45c"/>'; seed = 5;
+  const ground = ({ rn, road, pathDist, wave }) => {
+    const p = SA.p, ST = SA.ST; let s = '<rect width="' + W + '" height="' + H + '" fill="#6fd45c"/>';
     for (let i = 0; i < 130; i++) s += '<ellipse cx="' + (rn() * W | 0) + '" cy="' + (rn() * H | 0) + '" rx="' + (30 + rn() * 50 | 0) + '" ry="' + (12 + rn() * 16 | 0) + '" fill="#7fe06a" opacity=".7"/>';
     for (let i = 0; i < 380; i++) { const x = rn() * W | 0, y = rn() * H | 0; if (pathDist(x, y) > 40) s += SA.tuft(x, y, '#46ab42'); }
     /* the village square and Wes's ring */
-    const line = 'M' + PATH.map((q, i) => i && i < PATH.length - 1 ? [q, [(q[0] + PATH[i + 1][0]) / 2, (q[1] + PATH[i + 1][1]) / 2]] : [q]).map((q, i) => i === 0 ? q[0] : q.length > 1 ? 'Q' + q[0] + ' ' + q[1] : 'L' + q[0]).join(' ');
-    const spots = [[600, 1560, 190, 78], [600, 205, 190, 92]], both = (w, c) => '<path d="' + line + '" stroke="' + c + '" stroke-width="' + w + '" fill="none" stroke-linecap="round"/>' + spots.map(a => '<ellipse cx="' + a[0] + '" cy="' + a[1] + '" rx="' + (a[2] + (w - 58) / 2) + '" ry="' + (a[3] + (w - 58) / 2) + '" fill="' + c + '"/>').join('') + '<path d="M600,1540 L440,1570 M700,1540 L870,1512" stroke="' + c + '" stroke-width="' + w * .8 + '" stroke-linecap="round"/>';
-    s += both(66, '#b98645') + both(58, '#f0cf8e');
+    s += road([[600, 1560, 190, 78], [600, 205, 190, 92]], 'M600,1540 L440,1570 M700,1540 L870,1512', '#b98645', '#f0cf8e');
     s += '<ellipse cx="600" cy="205" rx="150" ry="70" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="26 16" opacity=".8"/>';
     /* water */
-    const wave = (x, y) => '<path d="M' + x + ',' + y + ' q8,-6 16,0 q8,6 16,0" stroke="#fff" stroke-opacity=".6" stroke-width="3" fill="none" stroke-linecap="round"/>';
     s += p('M-10,' + RIVER.y0 + ' C200,' + (RIVER.y0 - 14) + ' 420,' + (RIVER.y0 + 10) + ' 620,' + RIVER.y0 + ' S1000,' + (RIVER.y0 - 12) + ' ' + (W + 10) + ',' + RIVER.y0 + ' V' + RIVER.y1 + ' C1000,' + (RIVER.y1 + 14) + ' 800,' + (RIVER.y1 - 8) + ' 620,' + RIVER.y1 + ' S200,' + (RIVER.y1 + 14) + ' -10,' + RIVER.y1 + ' Z', '#3aa7f0', ST(3));
     for (let i = 0; i < 24; i++) { const x = 20 + i * 49 + rn() * 14 | 0; if (x < 560 || x > 690) s += wave(x, RIVER.y0 + 18 + rn() * 28 | 0); }
     s += '<ellipse cx="' + POND.x + '" cy="' + POND.y + '" rx="' + POND.rx + '" ry="' + POND.ry + '" fill="#3aa7f0" ' + ST(3) + '/>' + wave(820, 1060) + wave(900, 1100) + wave(890, 1046) + wave(800, 1094) + p('M930,1080 m-16,0 a16,9 0 1 0 32,0 a16,9 0 1 0 -32,0 l16,-3 Z', '#46ab42', ST(2)) + SA.flower(940, 1074, '#ff6fb1');
@@ -54,12 +69,74 @@ const LAND = (() => {
     s += p('M598,456 H682 V542 H598 Z', '#a4681c', ST(3)) + [0, 1, 2, 3, 4, 5].map(i => '<path d="M598,' + (470 + i * 13) + ' H682" stroke="#6b3a12" stroke-width="2.4"/>').join('') + [598, 682].map(x => '<path d="M' + x + ',448 V550" stroke="' + INK + '" stroke-width="11" stroke-linecap="round"/><path d="M' + x + ',448 V550" stroke="#c2702a" stroke-width="6" stroke-linecap="round"/>').join('');
     for (let i = 0; i < 90; i++) { const x = 40 + rn() * (W - 80) | 0, y = 60 + rn() * (H - 100) | 0; if (pathDist(x, y) > 44 && !wet(x, y, 14)) s += SA.flower(x, y, ['#ff6fb1', '#fff', '#ffd23f', '#c79bff'][i % 4]); }
     return s;
-  }
-  return { W, H, PATH, things, mons, coins, houses, trees, rocks, solid, blocked, wet, pathDist, ground };
+  };
+  return makeLand({ id: 'meadow', W, H, PATH, things, mons, coins, houses, wet, ground, seed: 41, seed2: 5, trees: 74, bg: '#6fd45c', plat: '#8fe57a', start: [600, 1690], wake: [660, 1660], from: { dunes: [1060, 250] }, side: [[700, 215], [1130, 222]],
+    sign: [972, 1474, 'SHOP'], deco: [[440, 180], [760, 180], [470, 270], [730, 270]],
+    sprites(sprite) {
+      ['#2fae62', '#38c072'].forEach((c, i) => sprite('tree' + i, [-42, -90, 84, 100], SA.tree(0, 0, 1, c))); sprite('rock', [-28, -34, 56, 44], SA.rock(0, 0, 1)); sprite('fountain', [-68, -104, 136, 128], SA.fountain());
+    } });
 })();
 
+/* ---- 2: Pyramid Dunes ---- */
+BUILT.dunes = (() => {
+  const W = 1200, H = 1800, WALL = { y0: 462, y1: 536, x0: 556, x1: 648 }, POND = { x: 905, y: 1640, rx: 136, ry: 66 }, PITS = [[1010, 1180, 84, 40], [190, 1130, 74, 36], [830, 400, 78, 34]];
+  const PATH = [[40, 1610], [200, 1610], [420, 1600], [620, 1560], [800, 1440], [880, 1300], [820, 1180], [640, 1090], [440, 1040], [280, 940], [250, 800], [370, 690], [520, 640], [602, 570], [602, 440], [610, 340], [600, 280], [600, 190]];
+  const things = [
+    { k: 'npc', id: 'eddie', bot: 15, name: 'Steady Eddie', role: 'quest', x: 400, y: 1530 },
+    { k: 'npc', id: 'penny', bot: 22, name: 'Penny Saver', role: 'shop', x: 742, y: 1540 },
+    { k: 'npc', id: 'beard', bot: 23, name: 'Captain Cupbeard', role: 'tips', x: 700, y: 1310 },
+    { k: 'fountain', id: 'well', name: 'Well', x: 560, y: 1690 },
+    { k: 'chest', id: 'c6', x: 1090, y: 1420, gold: 45, bag: { pop: 1 } },
+    { k: 'chest', id: 'c7', x: 130, y: 1270, gear: 'scarab' },
+    { k: 'chest', id: 'c8', x: 1080, y: 620, gold: 70, bag: { juice: 1, syrup: 1 } },
+    { k: 'chest', id: 'c9', x: 150, y: 300, gear: 'storms' },
+    { k: 'chest', id: 'c10', x: 1060, y: 380, gear: 'royal' },
+    { k: 'trial', id: 't3', f: '66', x: 1085, y: 1010 },
+    { k: 'trial', id: 't4', f: 'cyc', x: 130, y: 620 },
+    { k: 'cup', id: 'u1', name: 'Sun Cup', x: 1070, y: 800 }, { k: 'cup', id: 'u2', name: 'Sun Cup', x: 110, y: 860 }, { k: 'cup', id: 'u3', name: 'Sun Cup', x: 610, y: 860 },
+    { k: 'boss', id: 'cuphinx', guard: true, kick: 'Keeper of the pass', x: 602, y: 512 },
+    { k: 'boss', id: 'pete', kick: 'Boss of Pyramid Dunes', x: 600, y: 205 },
+    { k: 'gate', id: 'gmeadow', to: 'meadow', word: 'Meadow', x: 72, y: 1600 },
+    { k: 'gate', id: 'gfrost', to: 'frost', word: 'Peaks', x: 1128, y: 222 }
+  ];
+  const mons = listMons([['d1', 'cupcrab', 150, 1400], ['d2', 'cupcrab', 560, 1410], ['d3', 'cupcrab', 980, 1340], ['d4', 'cupcrab', 520, 1180], ['d5', 'cupcrab', 740, 1050], ['d6', 'cupcrab', 1040, 1530], ['d7', 'mummug', 400, 880], ['d8', 'mummug', 940, 690], ['d9', 'mummug', 180, 720], ['d10', 'mummug', 690, 740], ['d11', 'mummug', 320, 380], ['d12', 'mummug', 900, 300]]);
+  const coins = listCoins('y', [[280, 1610], [340, 1606], [690, 1516], [740, 1480], [872, 1360], [882, 1240], [740, 1138], [690, 1110], [360, 1000], [320, 970], [244, 860], [300, 750], [450, 660], [602, 420], [606, 380], [960, 1000], [1000, 890], [880, 560], [200, 440], [830, 220]]);
+  const houses = [{ x: 300, y: 1500, s: .9, c: '#e0a05c' }, { x: 830, y: 1500, s: .9, c: '#d9744a' }, { x: 190, y: 1740, s: .8, c: '#c98a4a' }], pyrs = [{ x: 860, y: 920, s: 1.25 }, { x: 330, y: 1290, s: .85 }, { x: 350, y: 270, s: .8 }, { x: 860, y: 180, s: .62 }];
+  const wet = (x, y, r) => (y > WALL.y0 - r && y < WALL.y1 + r && (x < WALL.x0 + r || x > WALL.x1 - r)) || Math.hypot((x - POND.x) / (POND.rx + r), (y - POND.y) / (POND.ry + r)) < 1;
+  const slow = (x, y) => PITS.some(a => Math.hypot((x - a[0]) / a[2], (y - a[1]) / a[3]) < 1);
+  const ground = ({ rn, road, pathDist, wave }) => {
+    const p = SA.p, ST = SA.ST; let s = '<rect width="' + W + '" height="' + H + '" fill="#f6d48c"/>';
+    for (let i = 0; i < 110; i++) s += '<ellipse cx="' + (rn() * W | 0) + '" cy="' + (rn() * H | 0) + '" rx="' + (40 + rn() * 70 | 0) + '" ry="' + (10 + rn() * 14 | 0) + '" fill="#fbe2a8" opacity=".75"/>';
+    for (let i = 0; i < 120; i++) { const x = rn() * W | 0, y = rn() * H | 0, w = 24 + rn() * 34 | 0; s += '<path d="M' + x + ',' + y + ' q' + w / 2 + ',-12 ' + w + ',0 q' + w / 2 + ',10 ' + w + ',0" stroke="#dcb063" stroke-width="3" fill="none" stroke-linecap="round" opacity=".7"/>'; }
+    s += road([[520, 1600, 210, 76], [600, 205, 190, 92]], 'M520,1590 L400,1548 M640,1570 L742,1556 M560,1600 L560,1700', '#b57f3c', '#e9b76b');
+    s += '<ellipse cx="600" cy="205" rx="150" ry="70" fill="none" stroke="#fff" stroke-width="7" stroke-dasharray="26 16" opacity=".8"/>';
+    /* quicksand: it slows you down */
+    for (const a of PITS) s += '<ellipse cx="' + a[0] + '" cy="' + a[1] + '" rx="' + a[2] + '" ry="' + a[3] + '" fill="#d99f4e" stroke="#a8722c" stroke-width="3"/>' + [.72, .46, .2].map(k => '<ellipse cx="' + (a[0] + 4) + '" cy="' + (a[1] + 3) + '" rx="' + a[2] * k + '" ry="' + a[3] * k + '" fill="none" stroke="#a8722c" stroke-width="3" stroke-dasharray="' + 60 * k + ' 14" stroke-linecap="round" opacity=".8"/>').join('');
+    /* the oasis: green round the water */
+    s += '<ellipse cx="' + POND.x + '" cy="' + POND.y + '" rx="' + (POND.rx + 44) + '" ry="' + (POND.ry + 34) + '" fill="#8fd862" stroke="#5fae45" stroke-width="3"/>'; for (let i = 0; i < 40; i++) { const a = i * .157, k = 22 + rn() * 14; s += SA.tuft(POND.x + Math.cos(a) * (POND.rx + k) | 0, POND.y + Math.sin(a) * (POND.ry + k * .8) + 6 | 0, '#3c9a45'); }
+    s += '<ellipse cx="' + POND.x + '" cy="' + POND.y + '" rx="' + POND.rx + '" ry="' + POND.ry + '" fill="#3aa7f0" ' + ST(3) + '/>' + wave(820, 1630) + wave(910, 1670) + wave(930, 1616) + wave(960, 1650) + SA.flower(790, 1700, '#ff6fb1') + SA.flower(1040, 1600, '#fff');
+    /* the rock wall with one way through */
+    const top = (x0, x1, a) => { let t = ''; const n = Math.round((x1 - x0) / 46); for (let i = 1; i <= n; i++) t += ' L' + Math.round(x0 + (x1 - x0) * (i - .5) / n) + ',' + (a - 10 - rn() * 12 | 0) + ' L' + Math.round(x0 + (x1 - x0) * i / n) + ',' + (a + rn() * 6 | 0); return t; };
+    for (const [x0, x1] of [[-12, WALL.x0], [WALL.x1, W + 12]]) {
+      s += p('M' + x0 + ',' + WALL.y1 + ' V' + WALL.y0 + top(x0, x1, WALL.y0) + ' V' + WALL.y1 + ' Z', '#c98648', ST(3.4)) + '<path d="M' + x0 + ',' + (WALL.y0 + 24) + ' H' + x1 + ' V' + WALL.y1 + ' H' + x0 + ' Z" fill="#a8652f"/>' + '<path d="M' + x0 + ',' + (WALL.y0 + 24) + ' H' + x1 + '" ' + ST(2.4) + '/>';
+      for (let x = x0 + 30; x < x1 - 16; x += 58) s += '<path d="M' + (x + rn() * 12 | 0) + ',' + (WALL.y0 + 32) + ' v' + (14 + rn() * 26 | 0) + '" stroke="' + INK + '" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/>';
+      s += '<path d="M' + x0 + ',' + WALL.y1 + ' H' + x1 + '" ' + ST(3.4) + '/>';
+    }
+    for (let i = 0; i < 60; i++) { const x = 40 + rn() * (W - 80) | 0, y = 60 + rn() * (H - 100) | 0; if (pathDist(x, y) > 44 && !wet(x, y, 20)) s += i % 3 ? '<ellipse cx="' + x + '" cy="' + y + '" rx="5" ry="3.4" fill="#c79a5b" stroke="#8a6230" stroke-width="1.6"/>' : SA.tuft(x, y, '#a89a3c'); }
+    return s;
+  };
+  return makeLand({ id: 'dunes', W, H, PATH, things, mons, coins, houses, pyrs, wet, slow, ground, seed: 97, seed2: 11, trees: 46, bg: '#f6d48c', plat: '#ffe0a0', start: [170, 1640], wake: [500, 1672], from: { meadow: [170, 1640] }, side: [[700, 215], [1130, 222]],
+    sign: [852, 1526, 'SHOP'], deco: [[440, 180], [760, 180], [470, 270], [730, 270]], ruins: [[520, 560, 62], [686, 560, 78], [520, 420, 70], [690, 420, 54]],
+    sprites(sprite) {
+      sprite('tree0', [-36, -92, 92, 100], SA.palm(0, 0, 1)); sprite('tree1', [-32, -80, 64, 88], SA.cactus(0, 0, 1)); sprite('rock', [-28, -34, 56, 44], SA.rock(0, 0, 1, '#d09a5c')); sprite('fountain', [-68, -112, 136, 134], SA.well());
+      BUILT.dunes.pyrs.forEach((h, i) => sprite('pyr' + i, [-112, -156, 232, 182], SA.bigPyr(['#f0bd62', '#e6ab52'][i % 2]))); BUILT.dunes.ruins.forEach((h, i) => sprite('ruin' + i, [-22, -96, 44, 106], SA.ruin(h[2]))); sprite('cup', [-32, -48, 64, 64], SA.sunCup());
+    } });
+})();
+let LAND = BUILT.meadow;
+const landGo = id => (LAND = BUILT[id] || BUILT.meadow);
+
 const WORLD = (() => {
-  let cv, cx, s, cb, raf = 0, last = 0, on = false, held = false, Z = 1, D = 1, vw = 0, vh = 0, spr = {}, mons = [], hero = { x: 600, y: 1690, vx: 0, vy: 0, face: 1, back: false, walk: 0 }, goal = null, stick = null, keys = new Set(), safe = 0, near = null, t0 = 0, lookKey = '', bits = [], camX = 0, camY = 0, gen = 0;
+  let cv, cx, s, cb, raf = 0, last = 0, on = false, held = false, Z = 1, D = 1, vw = 0, vh = 0, spr = {}, mons = [], hero = { x: 600, y: 1690, vx: 0, vy: 0, face: 1, back: false, walk: 0 }, goal = null, stick = null, keys = new Set(), safe = 0, near = null, t0 = 0, lookKey = '', drawn = null, bits = [], camX = 0, camY = 0, gen = 0;
   const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches;
   /* a drawing (SVG inside a box x, y, w, h) made into a picture once */
   function sprite(name, box, svg) {
@@ -76,30 +153,28 @@ const WORLD = (() => {
   };
   const HERO_H = 92;
   function heroPics() {
-    const cp = s.on.back === 'cape' ? '#ff3d84' : null, k = JSON.stringify([myLook(), cp]); if (k === lookKey && spr.front) return; lookKey = k;
+    const cp = SD.capeOf(s), k = JSON.stringify([myLook(), cp]); if (k === lookKey && spr.front) return; lookKey = k;
     sprite('front', [-34, -100, 68, 106], SA.who(myLook(), HERO_H, 'front', cp)); sprite('back', [-34, -100, 68, 106], SA.who(myLook(), HERO_H, 'back', cp));
   }
   function pics() {
-    gen++; spr = {}; lookKey = '';
+    gen++; spr = {}; lookKey = ''; drawn = LAND;
     sprite('ground', [0, 0, LAND.W, LAND.H], LAND.ground());
-    ['#2fae62', '#38c072'].forEach((c, i) => sprite('tree' + i, [-42, -90, 84, 100], SA.tree(0, 0, 1, c)));
-    sprite('rock', [-28, -34, 56, 44], SA.rock(0, 0, 1));
+    LAND.sprites(sprite);
     LAND.houses.forEach((h, i) => sprite('house' + i, [-66, -120, 132, 140], SA.house(0, 0, 1, h.c)));
-    sprite('sign', [-42, -52, 84, 60], SA.sign(0, 0, 'SHOP'));
-    sprite('fountain', [-68, -104, 136, 128], SA.fountain());
+    sprite('sign', [-42, -52, 84, 60], SA.sign(0, 0, LAND.sign[2]));
     sprite('chest', [-30, -46, 60, 58], SA.chest(0, 0, 1)); sprite('chestOpen', [-30, -50, 60, 62], SA.chest(0, 0, 1, true));
     sprite('coin', [-10, -10, 20, 20], SA.coin(0, 0, 8));
     sprite('trial', [-42, -66, 84, 72], SA.pyramid(0, 0, 3, 24, 20, ['#ff3d84', '#ffd23f', '#2f7bff']));
     sprite('deco', [-34, -56, 68, 62], SA.pyramid(0, 0, 2, 30, 26, ['#e5242f', '#fff']));
-    sprite('slosh', [-60, -112, 120, 132], SA.M.slosh()); sprite('wobblet', [-46, -96, 92, 112], SA.M.wobblet()); sprite('jaw', [-62, -166, 124, 184], SA.M.jaw());
+    for (const id of new Set([...LAND.mons.map(m => m.t), LAND.guard.id])) sprite(id, SA.MB[id].box, SA.M[id]());
     sprite('bubQ', [-20, -36, 40, 40], SA.bubble(0, 0, '?')); sprite('bubE', [-20, -36, 40, 40], SA.bubble(0, 0, '!', '#ffd23f')); sprite('bubD', [-20, -36, 40, 40], SA.bubble(0, 0, '…'));
-    for (const t of LAND.things) if (t.k === 'npc') sprite(t.id, [-34, -100, 68, 106], SA.who(botById(t.bot).look, HERO_H));
-    sprite('wes', [-48, -128, 96, 136], SA.who(botById(2).look, 118));
+    for (const t of LAND.things) if (t.k === 'gate') for (const o of [0, 1]) sprite(t.id + o, [-64, -108, 128, 124], SA.gate(t.word, o)); else if (t.k === 'npc') sprite(t.id, [-34, -100, 68, 106], SA.who(botById(t.bot).look, HERO_H));
+    sprite('boss', [-48, -128, 96, 136], SA.who(botById(SD.MON[LAND.boss.id].bot).look, 118));
     heroPics();
   }
   function size() {
     if (!cv) return; const r = cv.getBoundingClientRect(); if (!r.width) return;
-    vw = r.width; vh = r.height; const d = Math.min(3, devicePixelRatio || 1), z = Math.max(Math.min(1.8, Math.max(.9, Math.min(vw, vh) / 420)), vw / LAND.W, vh / LAND.H), redo = Math.abs(z * d / (Z * D) - 1) > .12 || !spr.ground;
+    vw = r.width; vh = r.height; const d = Math.min(3, devicePixelRatio || 1), z = Math.max(Math.min(1.8, Math.max(.9, Math.min(vw, vh) / 420)), vw / LAND.W, vh / LAND.H), redo = Math.abs(z * d / (Z * D) - 1) > .12 || !spr.ground || drawn !== LAND;
     Z = z; D = d; cv.width = Math.round(vw * D); cv.height = Math.round(vh * D); if (redo) pics();
   }
   const alive = () => { mons = LAND.mons.filter(m => !s.down.includes(m.id)).map(m => ({ id: m.id, t: m.t, hx: m.x, hy: m.y, x: m.x, y: m.y, tx: m.x, ty: m.y, wait: Math.random() * 2, ph: Math.random() * 6, face: 1 })); };
@@ -114,8 +189,8 @@ const WORLD = (() => {
   function closest() {
     let best = null, bd = 1e9;
     for (const t of LAND.things) {
-      if ((t.k === 'chest' && s.open.includes(t.id)) || (t.k === 'trial' && s.tr.includes(t.id)) || (t.id === 'jaw' && s.won.jaw)) continue;
-      const d = Math.hypot(t.x - hero.x, t.y - hero.y) - ({ fountain: 40, boss: 26 }[t.k] || 0); if (d < 58 && d < bd) { bd = d; best = t; }
+      if ((t.k === 'chest' && s.open.includes(t.id)) || (t.k === 'trial' && s.tr.includes(t.id)) || (t.k === 'cup' && (s.open.includes(t.id) || !cb.cups())) || (t.guard && s.won[t.id])) continue;
+      const d = Math.hypot(t.x - hero.x, t.y - hero.y) - ({ fountain: 40, boss: 26, gate: 34 }[t.k] || 0); if (d < 58 && d < bd) { bd = d; best = t; }
     }
     return best;
   }
@@ -125,7 +200,7 @@ const WORLD = (() => {
     const K = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0), kx = K('arrowright', 'd') - K('arrowleft', 'a'), ky = K('arrowdown', 's') - K('arrowup', 'w');
     if (kx || ky) { const d = Math.hypot(kx, ky); vx = kx / d; vy = ky / d; goal = null; }
     if (goal) { const dx = goal.x - hero.x, dy = goal.y - hero.y, d = Math.hypot(dx, dy); if (d < 8) goal = null; else { vx = dx / d; vy = dy / d; } }
-    const sp = 176 * dt, was = [hero.x, hero.y]; hero.move = !!(vx || vy);
+    const sp = 176 * dt * (LAND.slow && LAND.slow(hero.x, hero.y) ? .5 : 1), was = [hero.x, hero.y]; hero.move = !!(vx || vy);
     if (hero.move) {
       if (!step(hero, vx * sp, vy * sp)) goal = null; if (goal && Math.hypot(hero.x - was[0], hero.y - was[1]) < sp * .25) { goal.stuck = (goal.stuck || 0) + dt; if (goal.stuck > .5) goal = null; }
       hero.walk += dt * 9; if (Math.abs(vx) > .2) hero.face = vx < 0 ? -1 : 1; hero.back = vy < -.45 && Math.abs(vy) > Math.abs(vx); s.x = Math.round(hero.x); s.y = Math.round(hero.y);
@@ -141,8 +216,8 @@ const WORLD = (() => {
   }
   function draw(now) {
     const w = vw / Z, h = vh / Z, el = now / 1000;
-    camX = LAND.W <= w ? (LAND.W - w) / 2 : Math.max(0, Math.min(LAND.W - w, hero.x - w / 2)); camY = LAND.H <= h ? (LAND.H - h) / 2 : Math.max(0, Math.min(LAND.H - h, hero.y - h * .52));
-    cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = '#6fd45c'; cx.fillRect(0, 0, cv.width, cv.height);
+    camX = LAND.W <= w ? (LAND.W - w) / 2 : Math.max(0, Math.min(LAND.W - w, hero.x - w / 2)); camY = LAND.H <= h ? (LAND.H - h) / 2 : Math.max(-64, Math.min(LAND.H - h, hero.y - h * .52));
+    cx.setTransform(1, 0, 0, 1, 0, 0); cx.fillStyle = LAND.bg; cx.fillRect(0, 0, cv.width, cv.height);
     cx.setTransform(Z * D, 0, 0, Z * D, -camX * Z * D, -camY * Z * D);
     put('ground', 0, 0);
     const see = (x, y) => x > camX - 80 && x < camX + w + 80 && y > camY - 20 && y < camY + h + 170, list = [], add = (y, f) => list.push([y, f]), bob = (p, a) => reduced ? 0 : Math.sin(el * 3 + p) * a;
@@ -150,18 +225,24 @@ const WORLD = (() => {
     for (const t of LAND.trees) if (see(t.x, t.y)) add(t.y, () => put('tree' + t.v, t.x, t.y, { sx: t.s, sy: t.s }));
     for (const t of LAND.rocks) if (see(t.x, t.y)) add(t.y, () => put('rock', t.x, t.y, { sx: t.s, sy: t.s }));
     LAND.houses.forEach((t, i) => { if (see(t.x, t.y)) add(t.y, () => put('house' + i, t.x, t.y, { sx: t.s, sy: t.s })); });
-    add(1472, () => put('sign', 972, 1474));
-    for (const q of [[440, 180], [760, 180], [470, 270], [730, 270]]) if (see(q[0], q[1])) add(q[1], () => put('deco', q[0], q[1]));
+    LAND.pyrs.forEach((t, i) => { if (t.x > camX - 160 && t.x < camX + w + 160 && see(camX, t.y)) add(t.y, () => put('pyr' + i, t.x, t.y, { sx: t.s, sy: t.s })); }); LAND.ruins.forEach((t, i) => { if (see(t[0], t[1])) add(t[1], () => put('ruin' + i, t[0], t[1])); });
+    add(LAND.sign[1] - 2, () => put('sign', LAND.sign[0], LAND.sign[1]));
+    for (const q of LAND.deco) if (see(q[0], q[1])) add(q[1], () => put('deco', q[0], q[1]));
     for (const t of LAND.things) {
       if (!see(t.x, t.y)) continue;
       if (t.k === 'npc') add(t.y, () => { put(t.id, t.x, t.y, { sy: 1 + bob(t.x, .012) }); const b = cb.bubble(t); if (b) put(b, t.x, t.y - 96 + bob(1, 2.5)); });
       else if (t.k === 'fountain') add(t.y, () => put('fountain', t.x, t.y));
       else if (t.k === 'chest') add(t.y, () => put(s.open.includes(t.id) ? 'chestOpen' : 'chest', t.x, t.y));
       else if (t.k === 'trial') add(t.y, () => { put('trial', t.x, t.y); if (!s.tr.includes(t.id)) put('bubQ', t.x, t.y - 64 + bob(t.x, 2.5)); });
-      else if (t.id === 'jaw') { if (!s.won.jaw) add(t.y, () => { put('jaw', t.x, t.y + 14, { sx: .82, sy: .82 * (1 + bob(0, .02)) }); put('bubE', t.x, t.y - 118 + bob(2, 2.5)); }); }
-      else add(t.y, () => { put('wes', t.x, t.y, { sy: 1 + bob(1, .012) }); if (!s.won.wes) put('bubE', t.x, t.y - 122 + bob(2, 2.5)); });
+      else if (t.k === 'cup') { if (!s.open.includes(t.id) && cb.cups()) add(t.y, () => put('cup', t.x, t.y - 4 + bob(t.x, 3))); }
+      else if (t.k === 'gate') add(t.y, () => { const o = SD.landOpen(s, t.to) && BUILT[t.to] ? 1 : 0; put(t.id + o, t.x, t.y); const b = cb.bubble(t); if (b) put(b, t.x, t.y - 110 + bob(1, 2.5)); });
+      else if (t.guard) { if (!s.won[t.id]) add(t.y, () => { const k = SA.MB[t.id]; put(t.id, t.x, t.y + 14, { sx: k.w, sy: k.w * (1 + bob(0, .02)) }); put('bubE', t.x, t.y - k.by + bob(2, 2.5)); }); }
+      else add(t.y, () => { put('boss', t.x, t.y, { sy: 1 + bob(1, .012) }); if (!s.won[t.id]) put('bubE', t.x, t.y - 122 + bob(2, 2.5)); });
     }
-    for (const m of mons) if (see(m.x, m.y)) add(m.y, () => { const k = m.t === 'slosh' ? .62 : .66, q = reduced ? 0 : Math.sin(el * (m.t === 'slosh' ? 4 : 6) + m.ph); put(m.t, m.x, m.y, { sx: k * (1 + (m.t === 'slosh' ? q * .05 : 0)), sy: k * (1 - (m.t === 'slosh' ? q * .06 : 0)), rot: m.t === 'wobblet' ? q * .09 : 0 }); if (m.angry) put('bubE', m.x, m.y - (m.t === 'slosh' ? 66 : 62)); });
+    for (const m of mons) if (see(m.x, m.y)) add(m.y, () => {
+      const K = SA.MB[m.t], k = K.w, q = reduced ? 0 : Math.sin(el * (K.move === 'squash' ? 4 : 6) + m.ph), sq = K.move === 'squash';
+      put(m.t, m.x + (K.move === 'side' ? q * 3 : 0), m.y, { sx: k * (1 + (sq ? q * .05 : 0)), sy: k * (1 - (sq ? q * .06 : 0)), rot: K.move === 'rock' ? q * .09 : K.move === 'side' ? q * .05 : 0 }); if (m.angry) put('bubE', m.x, m.y - K.by);
+    });
     add(hero.y, () => { const q = hero.move && !reduced ? hero.walk : 0, blink = now < safe && now / 120 % 2 < 1; put(hero.back ? 'back' : 'front', hero.x, hero.y - Math.abs(Math.sin(q)) * 5, { sx: hero.face, sy: 1, rot: Math.sin(q) * .07, a: blink ? .55 : 1 }); });
     list.sort((a, b) => a[0] - b[0]).forEach(a => a[1]());
     /* which way to the next goal */
@@ -184,11 +265,11 @@ const WORLD = (() => {
   }
   addEventListener('resize', () => { if (on) size(); });
   return {
-    /* show the land in this canvas and start walking; callbacks: coin, meet(monster), near(thing), bubble(npc), goal() */
+    /* show LAND in this canvas and start walking; callbacks: coin, meet(monster), near(thing), bubble(npc or gate), goal(), cups() (are the lost cups there to be found?) */
     start(canvas, save, calls, grace) {
       cv = canvas; cx = cv.getContext('2d'); s = save; cb = calls; bind(); size(); heroPics(); alive(); near = undefined; bits = []; goal = null; stick = null; keys.clear();
       hero.x = s.x; hero.y = s.y; hero.move = false;
-      if (LAND.blocked(hero.x, hero.y, s)) { let ok = false; for (let r = 8; r < 200 && !ok; r += 8) for (let a = 0; a < 6.3 && !ok; a += .4) { const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r; if (!LAND.blocked(x, y, s)) { hero.x = x; hero.y = y; ok = true; } } if (!ok) { hero.x = 600; hero.y = 1690; } }
+      if (LAND.blocked(hero.x, hero.y, s)) { let ok = false; for (let r = 8; r < 200 && !ok; r += 8) for (let a = 0; a < 6.3 && !ok; a += .4) { const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r; if (!LAND.blocked(x, y, s)) { hero.x = x; hero.y = y; ok = true; } } if (!ok) [hero.x, hero.y] = LAND.start; }
       safe = performance.now() + (grace || 1500); on = true; held = false; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
     },
     stop() { on = false; cancelAnimationFrame(raf); stick = null; keys.clear(); goal = null; },
