@@ -42,33 +42,52 @@ const SD = (() => {
     { id: 'tower', f: '1101', name: 'Tall Tower', icon: '💚', m: 0.8, lv: 3, text: 'Heals you' },
     { id: 'storm', f: 'cyc', name: 'Cyclone', icon: '🌀', m: 4, lv: 4, en: 3, text: 'Huge hit' }
   ];
-  /* ---- monsters ---- k: how its time compares to the player's par */
+  /* ---- the lands that can be played, in order ---- open: what has to be won before the road there opens */
+  const LANDS = [{ id: 'meadow', name: 'Sippy Meadow' }, { id: 'dunes', name: 'Pyramid Dunes', open: 'wes' }], landById = id => LANDS.find(l => l.id === id) || null;
+  const landOpen = (s, id) => { const l = landById(id); return !!l && (!l.open || !!s.won[l.open]); };
+  /* ---- monsters ---- k: how its time compares to the player's par (kf: different for some patterns). weak: the attack that hits it harder. riddles: [attack, riddle], a new weak spot every turn. pl: more than one of them */
   const MON = {
-    slosh: { name: 'Slosh', lv: 1, hp: 32, at: 8, k: 1.4, xp: 18, gold: [7, 11], text: 'A cranky puddle in a pink cup' },
+    slosh: { name: 'Slosh', lv: 1, hp: 32, at: 8, k: 1.4, xp: 18, gold: [7, 11], pl: 'Sloshes', text: 'A cranky puddle in a pink cup' },
     wobblet: { name: 'Wobblet', lv: 3, hp: 52, at: 11, k: 1.26, xp: 28, gold: [11, 16], text: 'Never stands still, never says sorry' },
-    jaw: { name: 'Stackjaw', lv: 4, hp: 120, at: 14, k: 1.16, xp: 65, gold: [35, 35], drop: 'tooth', text: 'Guards the bridge. Bites.' },
-    wes: { name: 'Wobbly Wes', lv: 5, hp: 270, at: 17, k: 1.1, xp: 160, gold: [90, 90], drop: 'wescup', boss: true, bot: 2, drops: 0.35, text: 'The Cup Dropper' }
+    jaw: { name: 'Stackjaw', lv: 4, hp: 120, at: 14, k: 1.16, xp: 65, gold: [35, 35], drop: 'tooth', guard: true, text: 'Guards the bridge. Bites.' },
+    wes: { name: 'Wobbly Wes', lv: 5, hp: 270, at: 17, k: 1.1, xp: 160, gold: [90, 90], drop: 'wescup', boss: true, bot: 2, hud: 'WES', drops: 0.35, text: 'The Cup Dropper' },
+    cupcrab: { name: 'Cupcrab', lv: 5, hp: 125, at: 17, k: 1.3, xp: 50, gold: [14, 20], weak: 'wall', text: 'Moved into a cup. Won’t move out' },
+    mummug: { name: 'Mummug', lv: 7, hp: 180, at: 21, k: 1.22, xp: 70, gold: [20, 27], weak: 'tower', text: 'All wrapped up in itself' },
+    cuphinx: { name: 'The Cuphinx', lv: 8, hp: 480, at: 25, k: 1.14, xp: 190, gold: [80, 80], drop: 'crown', guard: true, text: 'Asks riddles. Hates answers.',
+      riddles: [['jab', 'Three small towers in a row. Nothing else is as quick to stack.'], ['slam', 'A tall one in the middle, with a small twin on each side.'], ['wall', 'Two towers, just the same. Stand behind them and you’re safe.'], ['tower', 'One big tower of ten, and one lonely cup on each side.']] },
+    pete: { name: 'Pyramid Pete', lv: 9, hp: 840, at: 27, k: 1.1, kf: { 66: 0.94, 1101: 0.94 }, xp: 340, gold: [180, 180], drop: 'capstone', boss: true, bot: 5, hud: 'PETE', weak: 'jab', text: 'The Tower Builder' }
   };
-  /* ---- gear ---- pw power, gd % less damage taken, hp health, sp % more time to beat monsters, cr % bigger critical hits, au % more gold */
+  /* ---- gear ---- shop: who sells it ('cleo' when it only has a cost). cape: its colour. pw power, gd % less damage taken, hp health, sp % more time to beat monsters, cr % bigger critical hits, au % more gold */
+  const WEAK = 1.5;
   const SLOTS = [['head', 'Head'], ['hands', 'Hands'], ['feet', 'Feet'], ['back', 'Back'], ['cups', 'Cups'], ['charm', 'Charm']];
   const GEAR = [
     { id: 'band', slot: 'head', name: 'Headband', hp: 10, cost: 40 },
     { id: 'grips', slot: 'hands', name: 'Grippy Gloves', pw: 2, cost: 45 },
     { id: 'sneaks', slot: 'feet', name: 'Dash Shoes', sp: 4, cost: 60 },
     { id: 'sturdy', slot: 'cups', name: 'Sturdy Cups', pw: 3, cost: 55 },
-    { id: 'cape', slot: 'back', name: 'Picnic Cape', gd: 8 },
+    { id: 'cape', slot: 'back', name: 'Picnic Cape', gd: 8, cape: '#ff3d84' },
     { id: 'swift', slot: 'hands', name: 'Swift Gloves', pw: 3, cr: 25, r: 1 },
     { id: 'sunny', slot: 'cups', name: 'Sunny Cups', pw: 6, r: 1 },
     { id: 'cap', slot: 'head', name: 'Speed Cap', hp: 14, sp: 4, cost: 110, r: 1 },
     { id: 'cloud', slot: 'feet', name: 'Cloud Runners', sp: 8, cost: 140, r: 1 },
     { id: 'bell', slot: 'charm', name: 'Lucky Bell', au: 25, cost: 90 },
     { id: 'tooth', slot: 'charm', name: 'Stackjaw’s Tooth', cr: 30, r: 1 },
-    { id: 'wescup', slot: 'charm', name: 'Wes’s Lucky Cup', pw: 5, hp: 15, r: 2 }
+    { id: 'wescup', slot: 'charm', name: 'Wes’s Lucky Cup', pw: 5, hp: 15, r: 2 },
+    { id: 'hat', slot: 'head', name: 'Explorer Hat', hp: 18, gd: 4 },
+    { id: 'wraps', slot: 'hands', name: 'Mummy Wraps', pw: 5, hp: 8, cost: 170, shop: 'penny' },
+    { id: 'skims', slot: 'feet', name: 'Sand Skimmers', sp: 10, hp: 10, cost: 210, r: 1, shop: 'penny' },
+    { id: 'clay', slot: 'cups', name: 'Clay Cups', pw: 8, cost: 190, shop: 'penny' },
+    { id: 'pack', slot: 'back', name: 'Water Pack', hp: 22, gd: 6, cost: 150, shop: 'penny' },
+    { id: 'royal', slot: 'back', name: 'Pharaoh’s Cape', hp: 10, gd: 14, r: 1, cape: '#ffb21c' },
+    { id: 'storms', slot: 'hands', name: 'Sandstorm Gloves', pw: 7, cr: 30, r: 1 },
+    { id: 'scarab', slot: 'charm', name: 'Lucky Scarab', pw: 3, au: 30, r: 1 },
+    { id: 'crown', slot: 'head', name: 'Riddle Crown', hp: 26, sp: 5, r: 1 },
+    { id: 'capstone', slot: 'cups', name: 'Pete’s Golden Cups', pw: 13, hp: 10, r: 2 }
   ];
   const gearById = id => GEAR.find(g => g.id === id) || null, RARE = ['', 'Rare', 'Epic'];
   const gearText = g => [g.pw && 'Power +' + g.pw, g.hp && 'Health +' + g.hp, g.gd && g.gd + '% less damage', g.sp && 'Monsters ' + g.sp + '% slower', g.cr && 'Critical hits +' + g.cr + '%', g.au && g.au + '% more gold'].filter(Boolean).join(' · ');
   /* ---- things to use in a fight ---- */
-  const ITEMS = [{ id: 'juice', name: 'Berry juice', icon: '🧃', cost: 20, text: 'Gives back 40% of your health' }, { id: 'syrup', name: 'Slow syrup', icon: '🍯', cost: 25, text: 'The monster is 40% slower on its next turn' }];
+  const ITEMS = [{ id: 'juice', name: 'Berry juice', icon: '🧃', cost: 20, text: 'Gives back 40% of your health' }, { id: 'syrup', name: 'Slow syrup', icon: '🍯', cost: 25, text: 'The monster is 40% slower on its next turn' }, { id: 'pop', name: 'Fizzy pop', icon: '🥤', cost: 35, shop: 'penny', text: 'Gives you 2 energy' }];
   /* ---- skills ---- need: [skill, level] */
   const SKILLS = [
     { id: 'quick', name: 'Quick Hands', icon: '⚡', max: 3, text: n => 'Quick Jab hits ' + 12 * n + '% harder' },
@@ -77,7 +96,10 @@ const SD = (() => {
     { id: 'double', name: 'Double Jab', icon: '💨', max: 1, need: ['quick', 2], text: () => 'Beat the monster with two Quick Jabs in a row and the second one hits twice' },
     { id: 'streak', name: 'Hot Streak', icon: '🔥', max: 3, need: ['heavy', 2], text: n => 'Each win in a row adds ' + 5 * n + '% damage, up to 5 wins' },
     { id: 'wind', name: 'Second Wind', icon: '💚', max: 1, need: ['grip', 2], text: () => 'Once a fight, get back up with a third of your health' },
-    { id: 'eye', name: 'Storm Eye', icon: '🌀', max: 1, lv: 5, text: () => 'Cyclone needs 1 less energy' }
+    { id: 'eye', name: 'Storm Eye', icon: '🌀', max: 1, lv: 5, text: () => 'Cyclone needs 1 less energy' },
+    { id: 'start', name: 'Head Start', icon: '🔋', max: 2, need: ['double', 1], text: n => 'Start every fight with ' + n + ' more energy' },
+    { id: 'brick', name: 'Solid Wall', icon: '🧱', max: 3, need: ['streak', 1], text: n => 'Cup Wall hits ' + 20 * n + '% harder' },
+    { id: 'breath', name: 'Deep Breath', icon: '🌿', max: 3, need: ['wind', 1], text: n => 'Tall Tower heals ' + 6 * n + '% more of your health' }
   ];
   const skillById = id => SKILLS.find(k => k.id === id), MAX_EN = 5;
   function canLearn(s, id) {   // '' = yes, or why not
@@ -87,22 +109,25 @@ const SD = (() => {
     return s.pts > 0 ? '' : 'Needs a skill point';
   }
 
-  /* ---- the save ---- */
+  /* ---- the save ---- v is 2 once the player has left Sippy Meadow: an app that doesn't know the later lands can't win over such a save */
   const xpNeed = lv => 50 + 30 * (lv - 1), MAX_LV = 30;
-  const newSave = (diff, par) => ({ v: 1, n: 1, at: 0, diff, par, lv: 1, xp: 0, hp: 40, gold: 15, pts: 0, sk: {}, own: {}, on: {}, bag: { juice: 1 }, x: 600, y: 1690, q: 0, kills: {}, down: [], open: [], coins: [], tr: [], won: {}, lose: 0 });
+  const newSave = (diff, par) => ({ v: 1, n: 1, at: 0, diff, par, lv: 1, xp: 0, hp: 40, gold: 15, pts: 0, sk: {}, own: {}, on: {}, bag: { juice: 1 }, x: 600, y: 1690, q: 0, kills: {}, down: [], open: [], coins: [], tr: [], won: {}, lose: 0, land: 'meadow', qs: {} });   // q: the meadow's quest, qs: { land: quest } for the others
   /* a save from storage or the server: every field there and of the right kind */
   function fixSave(o) {
     if (!o || typeof o !== 'object' || !o.par) return null;
     const b = newSave(0, null), num = (v, d, lo, hi) => Number.isFinite(+v) && v !== null ? clamp(+v, lo, hi) : d, map = (m, ok) => Object.fromEntries(Object.entries(m && typeof m === 'object' ? m : {}).filter(([k, v]) => ok(k, v))), ids = l => Array.isArray(l) ? [...new Set(l.map(String))].slice(0, 200) : [];
-    const s = { v: 1, n: num(o.n, 1, 1, 1e9), at: num(o.at, 0, 0, 1e15), diff: num(o.diff, 3, 0, 5), par: {} };
+    const s = { v: +o.v >= 2 ? 2 : 1, n: num(o.n, 1, 1, 1e9), at: num(o.at, 0, 0, 1e15), diff: num(o.diff, 3, 0, 5), par: {} };
     const std = levelPar(3); for (const f of FS) s.par[f] = Math.round(num(o.par[f], std[f], minOf(f), 600000));
     s.lv = Math.round(num(o.lv, 1, 1, MAX_LV)); s.xp = Math.round(num(o.xp, 0, 0, 1e6)); s.gold = Math.round(num(o.gold, 0, 0, 1e6)); s.pts = Math.round(num(o.pts, 0, 0, 99));
     s.sk = map(o.sk, (k, v) => skillById(k) && Number.isInteger(v) && v > 0 && v <= skillById(k).max); s.own = map(o.own, k => gearById(k)); s.on = map(o.on, (k, v) => gearById(v) && gearById(v).slot === k && s.own[v]);
     s.bag = map(o.bag, (k, v) => ITEMS.some(i => i.id === k) && Number.isInteger(v) && v > 0 && v < 1000); s.kills = map(o.kills, (k, v) => MON[k] && Number.isInteger(v)); s.won = map(o.won, () => true);
     s.x = num(o.x, b.x, 0, 1e4); s.y = num(o.y, b.y, 0, 1e4); s.q = Math.round(num(o.q, 0, 0, 9)); s.lose = num(o.lose, 0, 0, 99);
     for (const k of ['down', 'open', 'coins', 'tr']) s[k] = ids(o[k]);
+    s.qs = map(o.qs, (k, v) => landById(k) && k !== 'meadow' && landOpen(s, k) && Number.isInteger(v) && v >= 0 && v < 100); s.land = s.qs[o.land] != null ? o.land : 'meadow'; if (o.land && o.land !== s.land) { s.x = b.x; s.y = b.y; }
     s.hp = Math.round(num(o.hp, 40, 1, stats(s).hp)); return s;
   }
+  /* which of two copies to keep */
+  const newer = (a, b) => !b || (a && (a.v - b.v || a.n - b.n) > 0);
   function stats(s) {
     const t = { hp: 40 + 8 * (s.lv - 1), pw: 10 + 2 * (s.lv - 1), gd: 8 * (s.sk.grip || 0), sp: 0, cr: 0, au: 0 };
     for (const id of Object.values(s.on)) { const g = gearById(id); if (g) for (const k in t) t[k] += g[k] || 0; }
@@ -111,12 +136,13 @@ const SD = (() => {
   function addXp(s, n) { let up = 0; s.xp += n; while (s.lv < MAX_LV && s.xp >= xpNeed(s.lv)) { s.xp -= xpNeed(s.lv); s.lv++; s.pts++; up++; } if (up) s.hp = stats(s).hp; return up; }   // a new level fills the health
 
   /* ---- a fight ---- */
-  const newFight = (s, id) => ({ id, hp: MON[id].hp, max: MON[id].hp, en: 1, streak: 0, jab: 0, slow: false, wind: false, turn: 1 });
+  const newFight = (s, id) => ({ id, hp: MON[id].hp, max: MON[id].hp, en: 1 + (s.sk.start || 0), streak: 0, jab: 0, slow: false, wind: false, turn: 1 });
+  const weakOf = b => { const m = MON[b.id]; return m.riddles ? m.riddles[b.rd || 0][0] : m.weak || ''; };
   const enNeed = (s, a) => a.en ? a.en - (s.sk.eye || 0) : 0;
   const angry = b => MON[b.id].boss && b.hp <= b.max / 2;
   /* the monster's time for this turn. r, d: two random numbers 0 to 1 (its mood, and whether it drops a cup) */
   function foeTime(s, b, f, r, d) {
-    const m = MON[b.id], t = s.par[f] * m.k * (angry(b) ? 0.95 : 1) * (0.94 + 0.12 * r) * (1 + stats(s).sp / 100) * (b.slow ? 1.4 : 1), drop = m.drops && d < m.drops ? t * 0.15 : 0;
+    const m = MON[b.id], t = s.par[f] * m.k * ((m.kf || {})[f] || 1) * (angry(b) ? 0.95 : 1) * (0.94 + 0.12 * r) * (1 + stats(s).sp / 100) * (b.slow ? 1.4 : 1), drop = m.drops && d < m.drops ? t * 0.15 : 0;
     return { ms: Math.round(t + drop), drop: Math.round(drop) };
   }
   /* what one stack does. run: { ms (with +2), dnf }, foe: the time to beat. Changes b and s.hp; returns what to show. */
@@ -125,14 +151,15 @@ const SD = (() => {
     b.en -= enNeed(s, a); b.slow = false;
     if (!run.dnf) {
       let d = t.pw * a.m * clamp(par / run.ms, 0.6, 1.4);
-      if (a.id === 'jab') d *= 1 + 0.12 * (s.sk.quick || 0); if (a.id === 'slam') d *= 1 + 0.12 * (s.sk.heavy || 0);
+      if (a.id === 'jab') d *= 1 + 0.12 * (s.sk.quick || 0); if (a.id === 'slam') d *= 1 + 0.12 * (s.sk.heavy || 0); if (a.id === 'wall') d *= 1 + 0.2 * (s.sk.brick || 0);
+      if (weakOf(b) === a.id) { d *= WEAK; e.weak = true; }
       if (s.sk.streak) d *= 1 + 0.05 * s.sk.streak * Math.min(5, b.streak);
       if (crit) d *= 1.5 + t.cr / 100;
       if (won && a.id === 'jab' && s.sk.double && b.jab >= 1) { d *= 2; e.twice = true; }
       e.dmg = Math.max(1, Math.round(d)); b.hp = Math.max(0, b.hp - e.dmg);
     }
     b.jab = won && a.id === 'jab' ? (e.twice ? 0 : b.jab + 1) : 0; b.streak = won ? b.streak + 1 : 0; if (won) b.en = Math.min(MAX_EN, b.en + 1);
-    if (a.id === 'tower' && !run.dnf) { const h = Math.min(t.hp - s.hp, Math.round(t.hp * (won ? 0.3 : 0.15))); s.hp += h; e.heal = h; }
+    if (a.id === 'tower' && !run.dnf) { const h = Math.min(t.hp - s.hp, Math.round(t.hp * (won ? 0.3 : 0.15) * (1 + 0.2 * (s.sk.breath || 0)))); s.hp += h; e.heal = h; }
     e.dead = b.hp <= 0;
     if (!won && !e.dead) {   // too slow: the monster gets its hit in
       let h = MON[b.id].at * (0.9 + 0.2 * r) * (1 - t.gd / 100); if (a.id === 'wall' && !run.dnf) { h *= 0.25; e.blocked = true; }
@@ -143,5 +170,6 @@ const SD = (() => {
     b.turn++; return e;
   }
   const goldFor = (s, id, r) => { const g = MON[id].gold; return Math.round((g[0] + (g[1] - g[0]) * r) * (1 + stats(s).au / 100)); };
-  return { clamp, FS, timeAt, skillOf, LEVELS, levelPar, matchPar, ATK, MON, SLOTS, GEAR, gearById, gearText, RARE, ITEMS, SKILLS, skillById, canLearn, xpNeed, newSave, fixSave, stats, addXp, newFight, enNeed, angry, foeTime, hit, goldFor, MAX_EN };
+  const capeOf = s => (gearById(s.on.back) || {}).cape || null;
+  return { LANDS, landById, landOpen, newer, WEAK, weakOf, capeOf, clamp, FS, timeAt, skillOf, LEVELS, levelPar, matchPar, ATK, MON, SLOTS, GEAR, gearById, gearText, RARE, ITEMS, SKILLS, skillById, canLearn, xpNeed, newSave, fixSave, stats, addXp, newFight, enNeed, angry, foeTime, hit, goldFor, MAX_EN };
 })();
