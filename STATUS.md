@@ -11,7 +11,7 @@ Changes go live only after Jeff's yes. Older lines below saying there is no live
 | Site | Address | App build | Loader |
 |---|---|---|---|
 | Test | https://stackpulsetest.jeffscarcello.workers.dev | stk-20261231c (v0.20.1: what's new shows once) | l13 (deployed Dec 31) |
-| Live | https://stackpulse.shotpulse.app | stk-20261231b (v0.20) | l13 (deployed Dec 31) |
+| Live | https://stackpulse.shotpulse.app | stk-20261231c (v0.20.1, same file as test) | l13 (deployed Dec 31) |
 Check: D1 `stackpulsetest`: `SELECT k, v FROM appmeta WHERE k IN ('ghbuild','ghlast')`; `/api/health` on the site.
 
 ## Versions
