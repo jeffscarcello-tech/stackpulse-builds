@@ -928,7 +928,7 @@ let newsFor = null;   // the waiting version whose lines are in the message
 function showUpdate(w) {
   const on = () => { swWaiting = w; $('upd').classList.toggle('on', T.state !== 'running'); };
   if (newsFor === w) return on();
-  newsFor = w; WhatsNew.get().then(ls => { if (newsFor !== w) return; WhatsNew.banner($('upd'), $('upd').querySelector('span'), ls); on(); });
+  newsFor = w; WhatsNew.get().then(ls => { if (newsFor !== w || WhatsNew.stale()) return; WhatsNew.banner($('upd'), $('upd').querySelector('span'), ls); on(); });
 }
 WhatsNew.after(() => !['idle', 'done'].includes(T.state) || welcomeOn || document.body.classList.contains('storyon') || $('sheet').classList.contains('on') || $('pop').classList.contains('on'));   // what's new, once after an update; never during a solve or the storyline
 async function hardReload() { try { const ks = await caches.keys(); await Promise.all(ks.map(k => caches.delete(k))); const regs = await navigator.serviceWorker.getRegistrations(); await Promise.all(regs.map(r => r.unregister())); } catch (e) {} location.reload(); }
@@ -943,7 +943,7 @@ async function checkUpdates() {
   $('updLine').textContent = 'Checking…';
   try {
     const r = await fetch('/api/health', { cache: 'no-store' }); const h = await r.json();
-    if (h.build && h.build !== APP_BUILD) {
+    if (h.build && WhatsNew.now(h.build) !== APP_BUILD) {
       $('updLine').textContent = 'Version ' + h.label + ' is ready';
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
       if (reg) await reg.update().catch(() => {});
