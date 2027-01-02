@@ -72,19 +72,19 @@ function sceneDraw(p, drop, ended, el) {
   const say = drop > 0 ? 'Oops!' : ended ? 'Done!' : ''; $('scSay').setAttribute('visibility', say ? 'visible' : 'hidden'); if (say) $('scTxt').textContent = say;
 }
 /* the storyline's monsters and cup trials: the monster comes closer as its time runs out */
-const storyMon = (id, px) => id === 'trial' ? '<svg viewBox="-42 -66 84 76" width="' + px + '" height="' + px + '" aria-hidden="true">' + SA.pyramid(0, 0, 3, 24, 20, ['#ff3d84', '#ffd23f', '#2f7bff']) + '</svg>' : SA.face(id, px);
+const storyMon = (id, px) => id === 'trial' ? '<svg viewBox="-42 -66 84 76" width="' + px + '" height="' + px + '" aria-hidden="true">' + SA.pyramid(0, 0, 3, 24, 20, ['#ff3d84', '#ffd23f', '#2f7bff']) + '</svg>' : id === 'beacon' ? '<svg viewBox="-66 -122 132 132" width="' + px + '" height="' + px + '" aria-hidden="true">' + SA.beacon(0) + '</svg>' : SA.face(id, px);
 function sceneMon(b) {
   SC.mon = b.mon; const bar = (x, y, w, v, c, t, n) => '<text x="' + x + '" y="' + (y - 5) + '" font-size="13" font-weight="900" fill="#fff">' + esc(n) + '</text><rect x="' + x + '" y="' + y + '" width="' + w + '" height="15" rx="7.5" fill="#0b0820" stroke="#2e2668" stroke-width="2"/><rect x="' + x + '" y="' + y + '" width="' + Math.max(0, w * v).toFixed(1) + '" height="15" rx="7.5" fill="' + c + '"/><text x="' + (x + w / 2) + '" y="' + (y + 11.5) + '" font-size="11.5" font-weight="800" fill="#fff" stroke="#0b0820" stroke-width="3" paint-order="stroke" text-anchor="middle">' + t + '</text>', B = b.bars;
-  $('scene').innerHTML = '<svg viewBox="0 0 360 168" aria-hidden="true">' + SA.plat(180, 146, 84, LAND.plat) + '<g id="scBoom" visibility="hidden">' + SA.spikes(180, 100, 50, 86, 14, '#ffd23f') + '</g><g id="scMon">' + (b.mon === 'trial' ? SA.pyramid(0, 0, 3, 40, 33, ['#ff3d84', '#ffd23f', '#2f7bff']) : SA.G(0, 0, SA.MB[b.mon].t, SA.M[b.mon]())) + '</g>' + (B ? '<g class="hp">' + bar(4, 24, 100, B[1], '#ff6a4d', B[2], B[0]) + bar(256, 24, 100, B[3], '#1fb862', B[4], 'You') + '</g>' : '') + '</svg>';
+  $('scene').innerHTML = '<svg viewBox="0 0 360 168" aria-hidden="true">' + SA.plat(180, 146, 84, LAND.plat) + '<g id="scBoom" visibility="hidden">' + SA.spikes(180, 100, 50, 86, 14, '#ffd23f') + '</g><g id="scMon">' + (b.mon === 'trial' ? SA.pyramid(0, 0, 3, 40, 33, ['#ff3d84', '#ffd23f', '#2f7bff']) : b.mon === 'beacon' ? '<g id="scCold">' + SA.beacon(0) + '</g><g id="scLit" visibility="hidden">' + SA.beacon(1) + '</g>' : SA.G(0, 0, SA.MB[b.mon].t, SA.M[b.mon]() + SA.shell(b.ice))) + '</g>' + (B ? '<g class="hp">' + bar(4, 24, 100, B[1], '#ff6a4d', B[2], B[0]) + bar(256, 24, 100, B[3], '#1fb862', B[4], 'You') + '</g>' : '') + '</svg>';
 }
 function sceneMonDraw(p, ended, el) {
-  const g = $('scMon'); if (!g) return; $('scBoom').setAttribute('visibility', 'hidden'); const w = p > 0 ? Math.sin((el || 0) / (ended ? 60 : 260 - 150 * p)) : 0, still = SC.mon === 'trial', k = still ? 1 : 1 + .16 * p;
+  const g = $('scMon'); if (!g) return; $('scBoom').setAttribute('visibility', 'hidden'); const w = p > 0 ? Math.sin((el || 0) / (ended ? 60 : 260 - 150 * p)) : 0, still = SC.mon === 'trial' || SC.mon === 'beacon', k = still ? 1 : 1 + .16 * p;
   g.setAttribute('transform', 'translate(180,' + (150 + 6 * p * (still ? 0 : 1)) + ') rotate(' + (still ? 0 : w * (2 + 4 * p)).toFixed(2) + ') scale(' + k.toFixed(3) + ')');
 }
 /* the run is over: hit, or the monster gets its hit in (a boss that is a bot just finishes or stops) */
 function sceneEnd(b, won) {
   if (!b.mon) { sceneDraw(won ? .72 : 1, 0, !won, 0); return; }
-  sceneMonDraw(won ? 0 : 1, false, 0); if (won && b.mon !== 'trial') { $('scBoom').setAttribute('visibility', 'visible'); $('scMon').setAttribute('transform', 'translate(184,152) rotate(14) scale(.96)'); }
+  sceneMonDraw(won ? 0 : 1, false, 0); if (b.mon === 'beacon') { $('scLit').setAttribute('visibility', won ? 'visible' : 'hidden'); $('scCold').setAttribute('visibility', won ? 'hidden' : 'visible'); } else if (won && b.mon !== 'trial') { $('scBoom').setAttribute('visibility', 'visible'); $('scMon').setAttribute('transform', 'translate(184,152) rotate(14) scale(.96)'); }
 }
 const sceneUp = f => { const m = sceneSteps(f).moved; return p => m[Math.min(m.length - 1, Math.floor(p * m.length))].up; };
 /* the drawing fills the space above the words and the time (the logo and patterns are hidden during a race), so nothing else moves */
