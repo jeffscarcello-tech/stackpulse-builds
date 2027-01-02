@@ -3,23 +3,23 @@
    WORLD walks the player around in LAND on a canvas and says what is close by.
    Ids of monsters, chests, trials, cups and coins are kept in saves and are shared by all lands: never move an id to something else, and never use one twice.
    To add a land: a { ... } for makeLand below, its place in SD.LANDS, its quests, talk and shop in story.js, and its arena in SKY. */
-/* d: id, W, H, PATH (the road), things, mons, coins, houses, wall { y0, y1, x0, x1 } (nobody gets past it, except between x0 and x1 where the guard sits), wet(x, y, r), start, wake (after losing), from { land: where you come in }, side (the road to the next gate),
-     bg, plat (colours), sprites(sprite), sign, deco, pyrs (big pyramids), slow(x, y), bubY, ground(tools) */
+/* d: id, W, H, PATH (the road), things, mons, coins, houses, wall { y0, y1, x0, x1 } (nobody gets past it, except between x0 and x1 where the guard sits), wet(x, y, r), start, wake (after losing), square (kept free of trees), gateR (how much space gates get), from { land: where you come in }, side (the road to the next gate),
+     bg, plat (colours), sprites(sprite), sign, deco, pyrs (big pyramids), slow(x, y) (quicksand), ice(x, y, r) (slippery), snow (it snows, harder until the beacons are lit), house (how a house is drawn), ground(tools) */
 function makeLand(d) {
   const { W, H, PATH, things, mons, coins, houses, wet } = d, pyrs = d.pyrs || [], guard = things.find(t => t.k === 'boss' && t.guard), boss = things.find(t => t.k === 'boss' && !t.guard);
   const segDist = (x, y, a, b) => { const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy))); return Math.hypot(x - a[0] - t * dx, y - a[1] - t * dy); };
   const lineDist = (P, x, y) => Math.min(...P.slice(1).map((q, i) => segDist(x, y, P[i], q))), pathDist = (x, y) => lineDist(PATH, x, y);
   /* trees, rocks: the same every time. Gates came later, so they clear their own space instead of moving everything */
   let seed = d.seed; const rn = () => (seed = seed * 16807 % 2147483647) / 2147483647; let trees = [], rocks = []; const old = things.filter(t => t.k !== 'gate');
-  const free = (x, y, far) => pathDist(x, y) > far && !wet(x, y, 34) && [...old, ...mons, ...coins].every(t => Math.hypot(t.x - x, t.y - y) > 66) && houses.every(h => Math.hypot(h.x - x, h.y - 40 - y) > 105) && pyrs.every(h => Math.abs(h.x - x) > 124 * h.s || y < h.y - 190 * h.s || y > h.y + 40) && [...trees, ...rocks].every(t => Math.hypot(t.x - x, t.y - y) > 62);
+  const free = (x, y, far) => pathDist(x, y) > far && !wet(x, y, 34) && !(d.ice && d.ice(x, y, 26)) && [...old, ...mons, ...coins].every(t => Math.hypot(t.x - x, t.y - y) > 66) && houses.every(h => Math.hypot(h.x - x, h.y - 40 - y) > 105) && pyrs.every(h => Math.abs(h.x - x) > 124 * h.s || y < h.y - 190 * h.s || y > h.y + 40) && [...trees, ...rocks].every(t => Math.hypot(t.x - x, t.y - y) > 62);
   for (let i = 0; i < 24; i++) for (const x of [26 + rn() * 26, W - 26 - rn() * 26]) { const y = 60 + i * 74 + rn() * 20; if (free(x, y, 60)) trees.push({ x, y, s: .95 + rn() * .3, v: rn() > .5 ? 1 : 0 }); }
   for (let i = 0; i < 15; i++) { const x = 100 + i * 72 + rn() * 20; for (const y of [70 + rn() * 20, H - 14 - rn() * 12]) if (free(x, y, 70)) trees.push({ x, y, s: .95 + rn() * .3, v: rn() > .5 ? 1 : 0 }); }
   for (let i = 0; i < 400 && trees.length < d.trees; i++) { const x = 90 + rn() * (W - 180), y = 120 + rn() * (H - 200); if (free(x, y, 72)) trees.push({ x, y, s: .8 + rn() * .4, v: rn() > .5 ? 1 : 0 }); }
   for (let i = 0; i < 200 && rocks.length < 12; i++) { const x = 90 + rn() * (W - 180), y = 120 + rn() * (H - 200); if (free(x, y, 60)) rocks.push({ x, y, s: .7 + rn() * .4 }); }
-  const clear = t => lineDist(d.side, t.x, t.y) > 48 && things.every(g => g.k !== 'gate' || Math.hypot(g.x - t.x, g.y - 20 - t.y) > 78); trees = trees.filter(clear); rocks = rocks.filter(clear);
+  const clear = t => lineDist(d.side, t.x, t.y) > 48 && things.every(g => g.k !== 'gate' || Math.hypot(g.x - t.x, g.y - 20 - t.y) > (d.gateR || 78)) && !(d.square && Math.hypot((t.x - d.square[0]) / d.square[2], (t.y - d.square[1]) / d.square[3]) < 1); trees = trees.filter(clear); rocks = rocks.filter(clear);
   /* where feet can't go: { x, y, r } */
   const solid = [...trees.map(t => ({ x: t.x, y: t.y - 4, r: 13 * t.s })), ...rocks.map(t => ({ x: t.x, y: t.y - 6, r: 19 * t.s })), ...houses.flatMap(h => [-36, 0, 36].map(k => ({ x: h.x + k * h.s, y: h.y - 22 * h.s, r: 26 * h.s }))), ...pyrs.flatMap(h => [-70, -35, 0, 35, 70].map(k => ({ x: h.x + k * h.s, y: h.y - 24 * h.s, r: 28 * h.s }))),
-    ...(d.ruins || []).map(t => ({ x: t[0], y: t[1] - 6, r: 15 })), ...things.filter(t => t.k === 'gate').flatMap(t => [-38, 0, 38].map(k => ({ x: t.x + k, y: t.y - 6, r: 17 }))), ...things.filter(t => !['boss', 'gate', 'cup'].includes(t.k)).map(t => ({ x: t.x, y: t.y - (t.k === 'fountain' ? 12 : 4), r: { npc: 14, fountain: 46, chest: 20, trial: 26 }[t.k] }))];
+    ...(d.ruins || []).map(t => ({ x: t[0], y: t[1] - 6, r: 15 })), ...things.filter(t => t.k === 'gate').flatMap(t => [-38, 0, 38].map(k => ({ x: t.x + k, y: t.y - 6, r: 17 }))), ...things.filter(t => !['boss', 'gate', 'cup'].includes(t.k)).map(t => ({ x: t.x, y: t.y - (t.k === 'fountain' ? 12 : 4), r: { npc: 14, fountain: 46, chest: 20, trial: 26, beacon: 30 }[t.k] }))];
   const blocked = (x, y, s) => x < 34 || x > W - 34 || y < 96 || y > H - 24 || wet(x, y, 7) || solid.some(o => Math.hypot(o.x - x, o.y - y) < o.r + 9) || (!s.won[guard.id] && Math.hypot(x - guard.x, y - guard.y + 7) < 44) || Math.hypot(x - boss.x, y - boss.y + 5) < 30;
   /* the road: a line through PATH, round places and side roads, drawn once wide and once narrow */
   const curve = 'M' + PATH.map((q, i) => i && i < PATH.length - 1 ? [q, [(q[0] + PATH[i + 1][0]) / 2, (q[1] + PATH[i + 1][1]) / 2]] : [q]).map((q, i) => i === 0 ? q[0] : q.length > 1 ? 'Q' + q[0] + ' ' + q[1] : 'L' + q[0]).join(' ');
@@ -125,11 +125,61 @@ BUILT.dunes = (() => {
     for (let i = 0; i < 60; i++) { const x = 40 + rn() * (W - 80) | 0, y = 60 + rn() * (H - 100) | 0; if (pathDist(x, y) > 44 && !wet(x, y, 20)) s += i % 3 ? '<ellipse cx="' + x + '" cy="' + y + '" rx="5" ry="3.4" fill="#c79a5b" stroke="#8a6230" stroke-width="1.6"/>' : SA.tuft(x, y, '#a89a3c'); }
     return s;
   };
-  return makeLand({ id: 'dunes', W, H, PATH, things, mons, coins, houses, pyrs, wet, slow, ground, seed: 97, seed2: 11, trees: 46, bg: '#f6d48c', plat: '#ffe0a0', start: [170, 1640], wake: [500, 1672], from: { meadow: [170, 1640] }, side: [[700, 215], [1130, 222]],
+  return makeLand({ id: 'dunes', W, H, PATH, things, mons, coins, houses, pyrs, wet, slow, ground, seed: 97, seed2: 11, trees: 46, bg: '#f6d48c', plat: '#ffe0a0', start: [170, 1640], wake: [500, 1672], from: { meadow: [170, 1640], frost: [1050, 255] }, side: [[700, 215], [1130, 222]],
     sign: [852, 1526, 'SHOP'], deco: [[440, 180], [760, 180], [470, 270], [730, 270]], ruins: [[520, 560, 62], [686, 560, 78], [520, 420, 70], [690, 420, 54]],
     sprites(sprite) {
       sprite('tree0', [-36, -92, 92, 100], SA.palm(0, 0, 1)); sprite('tree1', [-32, -80, 64, 88], SA.cactus(0, 0, 1)); sprite('rock', [-28, -34, 56, 44], SA.rock(0, 0, 1, '#d09a5c')); sprite('fountain', [-68, -112, 136, 134], SA.well());
       BUILT.dunes.pyrs.forEach((h, i) => sprite('pyr' + i, [-112, -156, 232, 182], SA.bigPyr(['#f0bd62', '#e6ab52'][i % 2]))); BUILT.dunes.ruins.forEach((h, i) => sprite('ruin' + i, [-22, -96, 44, 106], SA.ruin(h[2]))); sprite('cup', [-32, -48, 64, 64], SA.sunCup());
+    } });
+})();
+/* ---- 3: Frost Peaks ---- */
+BUILT.frost = (() => {
+  const W = 1200, H = 1800, GAP = { y0: 466, y1: 538, x0: 296, x1: 380 }, ICE = [[905, 1275, 176, 84], [585, 905, 158, 66], [1010, 700, 120, 54], [770, 330, 150, 56]];
+  const PATH = [[1160, 1612], [1000, 1612], [800, 1600], [600, 1560], [420, 1480], [300, 1360], [270, 1230], [380, 1120], [580, 1060], [800, 1010], [900, 890], [820, 770], [640, 700], [440, 660], [338, 590], [338, 440], [370, 350], [470, 280], [600, 190]];
+  const things = [
+    { k: 'npc', id: 'tess', bot: 6, name: 'Turbo Tess', role: 'quest', x: 830, y: 1530 },
+    { k: 'npc', id: 'cam', bot: 18, name: 'Close-Call Cam', role: 'shop', x: 470, y: 1580 },
+    { k: 'npc', id: 'ivy', bot: 19, name: 'Iron Ivy', role: 'tips', x: 400, y: 1300 },
+    { k: 'fountain', id: 'fire', name: 'Campfire', x: 690, y: 1660 },
+    { k: 'chest', id: 'c11', x: 1100, y: 1250, gold: 90, bag: { cocoa: 1 } },
+    { k: 'chest', id: 'c12', x: 110, y: 1480, gear: 'globe' },
+    { k: 'chest', id: 'c13', x: 130, y: 640, gold: 120, bag: { juice: 1, pop: 1 } },
+    { k: 'chest', id: 'c14', x: 1070, y: 380, gear: 'frosty' },
+    { k: 'chest', id: 'c15', x: 900, y: 150, gear: 'aurora' },
+    { k: 'trial', id: 't5', f: '333', x: 620, y: 1290 },
+    { k: 'trial', id: 't6', f: '1101', x: 1095, y: 900 },
+    { k: 'beacon', id: 'b1', f: '333', name: 'Beacon', x: 1080, y: 1050 }, { k: 'beacon', id: 'b2', f: '363', name: 'Beacon', x: 110, y: 1040 }, { k: 'beacon', id: 'b3', f: '66', name: 'Beacon', x: 690, y: 590 },
+    { k: 'boss', id: 'mugmoth', guard: true, kick: 'Asleep on the bridge', x: 338, y: 512 },
+    { k: 'boss', id: 'skye', kick: 'Boss of Frost Peaks', x: 600, y: 205 },
+    { k: 'gate', id: 'gsand', to: 'dunes', word: 'Dunes', x: 1128, y: 1600 },
+    { k: 'gate', id: 'gember', to: 'ember', word: 'Canyon', x: 72, y: 222 }
+  ];
+  const mons = listMons([['e1', 'icicup', 960, 1470], ['e2', 'icicup', 690, 1440], ['e3', 'icicup', 140, 1290], ['e4', 'icicup', 780, 1390], ['e5', 'icicup', 430, 1000], ['e6', 'icicup', 720, 1120], ['e7', 'yettle', 250, 920], ['e8', 'yettle', 985, 835], ['e9', 'yettle', 560, 800], ['e10', 'yettle', 260, 700], ['e11', 'yettle', 200, 360], ['e12', 'yettle', 960, 290]]);
+  const coins = listCoins('z', [[940, 1612], [880, 1608], [520, 1540], [470, 1512], [284, 1310], [270, 1260], [440, 1096], [500, 1078], [860, 1260], [905, 1275], [950, 1290], [880, 930], [872, 850], [740, 736], [540, 905], [630, 905], [338, 440], [350, 400], [720, 330], [820, 330]]);
+  const houses = [{ x: 560, y: 1480, s: .9, c: '#ff8a2b' }, { x: 930, y: 1700, s: .85, c: '#e5484d' }, { x: 300, y: 1690, s: .8, c: '#8c6cff' }, { x: 180, y: 1590, s: .8, c: '#2f9e8f' }], pyrs = [{ x: 860, y: 620, s: 1 }, { x: 170, y: 820, s: .8 }, { x: 420, y: 880, s: .62 }, { x: 250, y: 160, s: .6 }, { x: 740, y: 120, s: .5 }];
+  const wet = (x, y, r) => y > GAP.y0 - r && y < GAP.y1 + r && (x < GAP.x0 + r || x > GAP.x1 - r);
+  const ice = (x, y, r) => ICE.some(a => Math.hypot((x - a[0]) / (a[2] + (r || 0)), (y - a[1]) / (a[3] + (r || 0))) < 1);
+  const ground = ({ rn, road, pathDist }) => {
+    const p = SA.p, ST = SA.ST; let s = '<rect width="' + W + '" height="' + H + '" fill="#e9f3fe"/>';
+    for (let i = 0; i < 120; i++) s += '<ellipse cx="' + (rn() * W | 0) + '" cy="' + (rn() * H | 0) + '" rx="' + (40 + rn() * 70 | 0) + '" ry="' + (12 + rn() * 16 | 0) + '" fill="' + (i % 3 ? '#fbfdff' : '#d6e6f8') + '" opacity=".8"/>';
+    for (let i = 0; i < 70; i++) { const x = rn() * W | 0, y = rn() * H | 0, w = 26 + rn() * 30 | 0; s += '<path d="M' + x + ',' + y + ' q' + w / 2 + ',-11 ' + w + ',0" stroke="#b5cbe6" stroke-width="3" fill="none" stroke-linecap="round" opacity=".8"/>'; }
+    s += road([[680, 1610, 210, 76], [600, 205, 190, 92]], 'M700,1570 L830,1548 M560,1580 L470,1596 M690,1620 L690,1700', '#8ba6cb', '#bfd2ea');
+    s += '<ellipse cx="600" cy="205" rx="150" ry="70" fill="#a8defa" stroke="#fff" stroke-width="7" stroke-dasharray="26 16"/>';
+    /* frozen lakes: slippery */
+    for (const a of ICE) s += '<ellipse cx="' + a[0] + '" cy="' + (a[1] + 5) + '" rx="' + (a[2] + 9) + '" ry="' + (a[3] + 8) + '" fill="#fff" stroke="#9dbbe0" stroke-width="3"/><ellipse cx="' + a[0] + '" cy="' + a[1] + '" rx="' + a[2] + '" ry="' + a[3] + '" fill="#8fd4f7" stroke="#4f95cf" stroke-width="3"/>' +
+      [[-.5, -.3, .34], [.1, .3, .3], [.35, -.35, .26], [-.3, .45, .2]].map(q => '<path d="M' + (a[0] + a[2] * q[0] | 0) + ',' + (a[1] + a[3] * q[1] | 0) + ' l' + (a[2] * q[2] | 0) + ',' + (-a[3] * .22 | 0) + '" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".85"/>').join('') + '<path d="M' + (a[0] - a[2] * .1 | 0) + ',' + (a[1] - 6) + ' l14,9 l-6,12 l18,10 M' + (a[0] - a[2] * .1 + 14 | 0) + ',' + (a[1] + 3) + ' l20,-8" stroke="#4f95cf" stroke-width="2.4" fill="none" stroke-linecap="round" stroke-linejoin="round" opacity=".8"/>';
+    /* the deep crack, and the bridge of ice */
+    const edge = (a, up) => { let q = ''; const n = 30; for (let i = 0; i <= n; i++) q += (i ? ' L' : '') + Math.round(-12 + (W + 24) * i / n) + ',' + Math.round(a + (i % 2 ? 7 : -5) * up + rn() * 5); return q; }, hi = edge(GAP.y0, -1), lo = edge(GAP.y1, 1);
+    s += p('M' + hi + ' L' + lo.split(' L').reverse().join(' L') + ' Z', '#2b5fae', ST(3.2)) + '<path d="M' + hi + '" stroke="#fff" stroke-width="7" fill="none" stroke-linejoin="round"/><path d="M' + hi.replace(/,(\d+)/g, (m, y) => ',' + (+y + 17)) + '" stroke="#7fb9ef" stroke-width="17" fill="none" stroke-linejoin="round"/><path d="M' + hi.replace(/,(\d+)/g, (m, y) => ',' + (+y + 38)) + '" stroke="#173a78" stroke-width="18" fill="none" opacity=".7"/>';
+    s += p('M' + (GAP.x0 - 8) + ',452 C' + (GAP.x0 + 6) + ',480 ' + (GAP.x0 + 6) + ',520 ' + (GAP.x0 - 8) + ',552 H' + (GAP.x1 + 8) + ' C' + (GAP.x1 - 6) + ',520 ' + (GAP.x1 - 6) + ',480 ' + (GAP.x1 + 8) + ',452 Z', '#bfeaff', ST(3.2)) + [474, 496, 518].map(y => '<path d="M' + (GAP.x0 + 10) + ',' + y + ' H' + (GAP.x1 - 10) + '" stroke="#6fb4e6" stroke-width="3" stroke-linecap="round"/>').join('') + '<path d="M' + (GAP.x0 + 14) + ',462 V470 M' + (GAP.x0 + 14) + ',482 V490" stroke="#fff" stroke-width="5" stroke-linecap="round"/>';
+    for (let i = 0; i < 70; i++) { const x = 40 + rn() * (W - 80) | 0, y = 60 + rn() * (H - 100) | 0; if (pathDist(x, y) > 44 && !wet(x, y, 20) && !ice(x, y, 20)) s += i % 3 ? '<ellipse cx="' + x + '" cy="' + y + '" rx="6" ry="3.6" fill="#a9bedb" opacity=".8"/>' : SA.tuft(x, y, '#6fa58f'); }
+    return s;
+  };
+  return makeLand({ id: 'frost', W, H, PATH, things, mons, coins, houses, pyrs, wet, ice, ground, snow: true, house: SA.cabin, seed: 53, seed2: 23, trees: 78, bg: '#e9f3fe', plat: '#d3ecff', start: [1040, 1640], wake: [610, 1650], gateR: 130, square: [680, 1610, 230, 90], from: { dunes: [1040, 1640] }, side: [[500, 215], [70, 230]],
+    sign: [630, 1508, 'SHOP'], deco: [[440, 180], [760, 180], [470, 270], [730, 270]], ruins: [[272, 560, 66], [404, 560, 82], [270, 448, 74], [408, 448, 58]],
+    sprites(sprite) {
+      sprite('tree0', [-36, -92, 72, 100], SA.pine(0, 0, 1)); sprite('tree1', [-36, -92, 72, 100], SA.pine(0, 0, 1, '#3a79a8')); sprite('rock', [-28, -40, 56, 50], SA.rock(0, 0, 1, '#8fa3c9') + SA.p('M-17,-19 L-4,-29 L15,-23 L12,-16 L5,-19 L-2,-14 L-9,-18 Z', '#fff', SA.ST(2))); sprite('fountain', [-64, -84, 128, 110], SA.campfire());
+      BUILT.frost.pyrs.forEach((h, i) => sprite('pyr' + i, [-112, -158, 232, 184], SA.peak(['#8ea6d6', '#7f9acb'][i % 2]))); BUILT.frost.ruins.forEach((h, i) => sprite('ruin' + i, [-22, -96, 44, 106], SA.iceSpike(h[2]))); [0, 1].forEach(o => sprite('beacon' + o, [-50, -126, 100, 142], SA.beacon(o)));
     } });
 })();
 let LAND = BUILT.meadow;
@@ -160,13 +210,13 @@ const WORLD = (() => {
     gen++; spr = {}; lookKey = ''; drawn = LAND;
     sprite('ground', [0, 0, LAND.W, LAND.H], LAND.ground());
     LAND.sprites(sprite);
-    LAND.houses.forEach((h, i) => sprite('house' + i, [-66, -120, 132, 140], SA.house(0, 0, 1, h.c)));
+    LAND.houses.forEach((h, i) => sprite('house' + i, [-66, -120, 132, 140], (LAND.house || SA.house)(0, 0, 1, h.c)));
     sprite('sign', [-42, -52, 84, 60], SA.sign(0, 0, LAND.sign[2]));
     sprite('chest', [-30, -46, 60, 58], SA.chest(0, 0, 1)); sprite('chestOpen', [-30, -50, 60, 62], SA.chest(0, 0, 1, true));
     sprite('coin', [-10, -10, 20, 20], SA.coin(0, 0, 8));
     sprite('trial', [-42, -66, 84, 72], SA.pyramid(0, 0, 3, 24, 20, ['#ff3d84', '#ffd23f', '#2f7bff']));
     sprite('deco', [-34, -56, 68, 62], SA.pyramid(0, 0, 2, 30, 26, ['#e5242f', '#fff']));
-    for (const id of new Set([...LAND.mons.map(m => m.t), LAND.guard.id])) sprite(id, SA.MB[id].box, SA.M[id]());
+    for (const id of new Set([...LAND.mons.map(m => m.t), LAND.guard.id])) sprite(id, SA.MB[id].box, SA.M[id]() + SA.shell(SD.MON[id].shell));
     sprite('bubQ', [-20, -36, 40, 40], SA.bubble(0, 0, '?')); sprite('bubE', [-20, -36, 40, 40], SA.bubble(0, 0, '!', '#ffd23f')); sprite('bubD', [-20, -36, 40, 40], SA.bubble(0, 0, '…'));
     for (const t of LAND.things) if (t.k === 'gate') for (const o of [0, 1]) sprite(t.id + o, [-64, -108, 128, 124], SA.gate(t.word, o)); else if (t.k === 'npc') sprite(t.id, [-34, -100, 68, 106], SA.who(botById(t.bot).look, HERO_H));
     sprite('boss', [-48, -128, 96, 136], SA.who(botById(SD.MON[LAND.boss.id].bot).look, 118));
@@ -189,7 +239,7 @@ const WORLD = (() => {
   function closest() {
     let best = null, bd = 1e9;
     for (const t of LAND.things) {
-      if ((t.k === 'chest' && s.open.includes(t.id)) || (t.k === 'trial' && s.tr.includes(t.id)) || (t.k === 'cup' && (s.open.includes(t.id) || !cb.cups())) || (t.guard && s.won[t.id])) continue;
+      if ((t.k === 'chest' && s.open.includes(t.id)) || (t.k === 'trial' && s.tr.includes(t.id)) || (t.k === 'beacon' && s.open.includes(t.id)) || (t.k === 'cup' && (s.open.includes(t.id) || !cb.cups())) || (t.guard && s.won[t.id])) continue;
       const d = Math.hypot(t.x - hero.x, t.y - hero.y) - ({ fountain: 40, boss: 26, gate: 34 }[t.k] || 0); if (d < 58 && d < bd) { bd = d; best = t; }
     }
     return best;
@@ -200,9 +250,11 @@ const WORLD = (() => {
     const K = (a, b) => (keys.has(a) || keys.has(b) ? 1 : 0), kx = K('arrowright', 'd') - K('arrowleft', 'a'), ky = K('arrowdown', 's') - K('arrowup', 'w');
     if (kx || ky) { const d = Math.hypot(kx, ky); vx = kx / d; vy = ky / d; goal = null; }
     if (goal) { const dx = goal.x - hero.x, dy = goal.y - hero.y, d = Math.hypot(dx, dy); if (d < 8) goal = null; else { vx = dx / d; vy = dy / d; } }
+    /* ice: the feet follow slowly and slide on */
+    const ice = LAND.ice && LAND.ice(hero.x, hero.y) && !SD.noSlip(s); if (ice) { const k = Math.min(1, dt * 2.6); hero.vx += (vx * 1.15 - hero.vx) * k; hero.vy += (vy * 1.15 - hero.vy) * k; if (Math.hypot(hero.vx, hero.vy) > .06) { vx = hero.vx; vy = hero.vy; } else { hero.vx = vx; hero.vy = vy; } } else { hero.vx = vx; hero.vy = vy; }
     const sp = 176 * dt * (LAND.slow && LAND.slow(hero.x, hero.y) ? .5 : 1), was = [hero.x, hero.y]; hero.move = !!(vx || vy);
     if (hero.move) {
-      if (!step(hero, vx * sp, vy * sp)) goal = null; if (goal && Math.hypot(hero.x - was[0], hero.y - was[1]) < sp * .25) { goal.stuck = (goal.stuck || 0) + dt; if (goal.stuck > .5) goal = null; }
+      if (!step(hero, vx * sp, vy * sp)) { goal = null; hero.vx = hero.vy = 0; } if (goal && Math.hypot(hero.x - was[0], hero.y - was[1]) < sp * .25) { goal.stuck = (goal.stuck || 0) + dt; if (goal.stuck > .5) goal = null; }
       hero.walk += dt * 9; if (Math.abs(vx) > .2) hero.face = vx < 0 ? -1 : 1; hero.back = vy < -.45 && Math.abs(vy) > Math.abs(vx); s.x = Math.round(hero.x); s.y = Math.round(hero.y);
     }
     for (const c of LAND.coins) if (!s.coins.includes(c.id) && Math.hypot(c.x - hero.x, c.y - hero.y) < 30) { s.coins.push(c.id); bits.push({ x: c.x, y: c.y - 20, t: now, txt: '+2' }); cb.coin(c); }
@@ -235,6 +287,7 @@ const WORLD = (() => {
       else if (t.k === 'chest') add(t.y, () => put(s.open.includes(t.id) ? 'chestOpen' : 'chest', t.x, t.y));
       else if (t.k === 'trial') add(t.y, () => { put('trial', t.x, t.y); if (!s.tr.includes(t.id)) put('bubQ', t.x, t.y - 64 + bob(t.x, 2.5)); });
       else if (t.k === 'cup') { if (!s.open.includes(t.id) && cb.cups()) add(t.y, () => put('cup', t.x, t.y - 4 + bob(t.x, 3))); }
+      else if (t.k === 'beacon') add(t.y, () => { const o = s.open.includes(t.id) ? 1 : 0; put('beacon' + o, t.x, t.y, o ? { sy: 1 + bob(t.x, .02) } : null); if (!o && cb.cups()) put('bubE', t.x, t.y - 72 + bob(t.x, 2.5)); });
       else if (t.k === 'gate') add(t.y, () => { const o = SD.landOpen(s, t.to) && BUILT[t.to] ? 1 : 0; put(t.id + o, t.x, t.y); const b = cb.bubble(t); if (b) put(b, t.x, t.y - 110 + bob(1, 2.5)); });
       else if (t.guard) { if (!s.won[t.id]) add(t.y, () => { const k = SA.MB[t.id]; put(t.id, t.x, t.y + 14, { sx: k.w, sy: k.w * (1 + bob(0, .02)) }); put('bubE', t.x, t.y - k.by + bob(2, 2.5)); }); }
       else add(t.y, () => { put('boss', t.x, t.y, { sy: 1 + bob(1, .012) }); if (!s.won[t.id]) put('bubE', t.x, t.y - 122 + bob(2, 2.5)); });
@@ -245,6 +298,8 @@ const WORLD = (() => {
     });
     add(hero.y, () => { const q = hero.move && !reduced ? hero.walk : 0, blink = now < safe && now / 120 % 2 < 1; put(hero.back ? 'back' : 'front', hero.x, hero.y - Math.abs(Math.sin(q)) * 5, { sx: hero.face, sy: 1, rot: Math.sin(q) * .07, a: blink ? .55 : 1 }); });
     list.sort((a, b) => a[0] - b[0]).forEach(a => a[1]());
+    /* snow: every flake keeps falling in its own lane, and moves with the land */
+    if (LAND.snow && !reduced) { const n = cb.storm() ? 150 : 46, v = cb.storm() ? 2.1 : 1, W2 = w + 40, H2 = h + 40; for (let i = 0; i < n; i++) { const a = i * 97.13 % 1, r = 1.6 + i % 4 * .8, x = ((i * 137.5 + el * (14 + i % 5 * 9) * v - camX) % W2 + W2) % W2 + camX - 20, y = ((i * 71.3 + a * 40 + el * (38 + i % 7 * 9) * v - camY) % H2 + H2) % H2 + camY - 20; cx.beginPath(); cx.arc(x + Math.sin(el * 1.4 + i) * 6, y, r, 0, 7); cx.fillStyle = i % 2 ? '#fff' : '#a9c6ea'; cx.fill(); } }
     /* which way to the next goal */
     const g = cb.goal(); if (g) { const dx = g.x - hero.x, dy = g.y - hero.y, d = Math.hypot(dx, dy); if (d > 130) { const a = Math.atan2(dy, dx), r = 62 + bob(0, 4); cx.save(); cx.translate(hero.x + Math.cos(a) * r, hero.y - 40 + Math.sin(a) * r); cx.rotate(a); cx.beginPath(); cx.moveTo(15, 0); cx.lineTo(-8, -11); cx.lineTo(-3, 0); cx.lineTo(-8, 11); cx.closePath(); cx.fillStyle = '#ffd23f'; cx.strokeStyle = INK; cx.lineWidth = 3; cx.lineJoin = 'round'; cx.stroke(); cx.fill(); cx.restore(); } }
     if (goal) { cx.beginPath(); cx.ellipse(goal.x, goal.y, 13, 6, 0, 0, 7); cx.strokeStyle = '#fff'; cx.lineWidth = 3; cx.stroke(); }
@@ -265,16 +320,16 @@ const WORLD = (() => {
   }
   addEventListener('resize', () => { if (on) size(); });
   return {
-    /* show LAND in this canvas and start walking; callbacks: coin, meet(monster), near(thing), bubble(npc or gate), goal(), cups() (are the lost cups there to be found?) */
+    /* show LAND in this canvas and start walking; callbacks: coin, meet(monster), near(thing), bubble(npc or gate), goal(), cups() (are the lost cups, or the cold beacons, ready to be found?), storm() (does it snow hard?) */
     start(canvas, save, calls, grace) {
       cv = canvas; cx = cv.getContext('2d'); s = save; cb = calls; bind(); size(); heroPics(); alive(); near = undefined; bits = []; goal = null; stick = null; keys.clear();
-      hero.x = s.x; hero.y = s.y; hero.move = false;
+      hero.x = s.x; hero.y = s.y; hero.move = false; hero.vx = hero.vy = 0;
       if (LAND.blocked(hero.x, hero.y, s)) { let ok = false; for (let r = 8; r < 200 && !ok; r += 8) for (let a = 0; a < 6.3 && !ok; a += .4) { const x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r; if (!LAND.blocked(x, y, s)) { hero.x = x; hero.y = y; ok = true; } } if (!ok) [hero.x, hero.y] = LAND.start; }
       safe = performance.now() + (grace || 1500); on = true; held = false; last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(frame);
     },
     stop() { on = false; cancelAnimationFrame(raf); stick = null; keys.clear(); goal = null; },
     /* hold: someone is talking (still drawn). pause: the app is out of sight */
-    hold() { held = true; keys.clear(); stick = null; goal = null; hero.move = false; joy(); }, free() { held = false; safe = Math.max(safe, performance.now() + 1500); },
+    hold() { held = true; keys.clear(); stick = null; goal = null; hero.move = false; hero.vx = hero.vy = 0; joy(); }, free() { held = false; safe = Math.max(safe, performance.now() + 1500); },
     pause() { on = false; cancelAnimationFrame(raf); keys.clear(); stick = null; joy(); },
     resume() { if (on || !cv) return; on = true; size(); last = performance.now(); raf = requestAnimationFrame(frame); },
     respawn() { alive(); }, key(k, dn) { if (dn && !held) keys.add(k); else keys.delete(k); }, near: () => near, running: () => on && !held,
